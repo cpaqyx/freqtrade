@@ -58,7 +58,7 @@
     "listen_ip_address": "127.0.0.1",
     "listen_port": 8080,
     "verbosity": "error",
-    "jwt_secret_key": "somethingrandom",
+    "jwt_secret_key": "freqtrade_local_ui_jwt_secret_webserver_2026",
     "CORS_origins": [
       "http://127.0.0.1:5173",
       "http://localhost:5173",
