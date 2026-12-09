@@ -32,7 +32,7 @@
       "wsProxy": "http://127.0.0.1:7890",
       "enableRateLimit": true,
       "rateLimit": 1000,
-      "options": { "defaultType": "swap" },
+      "options": { "defaultType": "spot" },
       "urls": {
         "api": {
           "public": "https://data-api.binance.vision/api/v3",
