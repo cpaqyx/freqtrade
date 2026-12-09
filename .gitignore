@@ -121,3 +121,49 @@ target/
 !config_examples/config_freqai.example.json
 
 docker-compose-*.yml
+
+# ==== 本地 fork 自定义规则（合并自旧 .gitignore） ====
+# 日志
+logs/
+
+# 回测/优化产物（根目录）
+plot/*.html
+plot/*.png
+hyperopt.html
+
+# 测试数据
+tests/
+test_data/
+backtest-data/
+
+# 策略结果文件
+rolling_window_results.md
+TOP50_RANKING.md
+
+# 虚拟环境
+venv/
+
+# IDE 补充
+*.iml
+*.ipr
+*.iws
+Thumbs.db
+
+# 私有配置
+config_private.json
+
+# 临时/交换文件
+*.tmp
+*.bak
+*.swp
+*~
+
+# Docker 补充
+.docker/
+docker-compose.override.yml
+
+# 进程文件
+*.pid
+
+# 本地工具数据
+.workbuddy/
