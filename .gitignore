@@ -107,9 +107,11 @@ target/
 .python-version
 
 .env
-.venv
-.idea
-.vscode
+
+# IDE 与虚拟环境（不提交，含所有子目录）
+.venv/
+.idea/
+.vscode/
 
 .*_cache/
 
