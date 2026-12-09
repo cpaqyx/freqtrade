@@ -1,8 +1,6 @@
 # pragma pylint: disable=attribute-defined-outside-init
 
-"""
-This module load custom objects
-"""
+"""This module load custom objects"""
 
 import importlib.util
 import inspect
@@ -36,9 +34,7 @@ class PathModifier:
 
 
 class IResolver:
-    """
-    This class contains all the logic to load custom classes
-    """
+    """This class contains all the logic to load custom classes"""
 
     # Childclasses need to override this
     object_type: type[Any]
@@ -139,7 +135,7 @@ class IResolver:
         :return: object class
         """
         logger.debug(f"Searching for {cls.object_type.__name__} {object_name} in '{directory}'")
-        for entry in directory.iterdir():
+        for entry in sorted(directory.iterdir()):
             # Only consider python files
             if entry.suffix != ".py":
                 logger.debug("Ignoring %s", entry)
@@ -148,16 +144,7 @@ class IResolver:
                 logger.debug("Ignoring broken symlink %s", entry)
                 continue
             module_path = entry.resolve()
-            try:
-                file_content = entry.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
-                logger.debug(
-                    "Failed to read %s with strict UTF-8 decoding. Falling back to errors='ignore'.",
-                    module_path,
-                )
-                file_content = entry.read_text(encoding="utf-8", errors="ignore")
-
-            if file_content.find(f"class {object_name}(") == -1:
+            if entry.read_text(encoding="utf-8").find(f"class {object_name}(") == -1:
                 logger.debug(f"Skipping {module_path} as it does not contain class {object_name}.")
                 continue
 

@@ -1,6 +1,4 @@
-"""
-Offset pair list filter
-"""
+"""Offset pair list filter"""
 
 import logging
 
@@ -24,19 +22,8 @@ class OffsetFilter(IPairList):
         if self._offset < 0:
             raise OperationalException("OffsetFilter requires offset to be >= 0")
 
-    @property
-    def needstickers(self) -> bool:
-        """
-        Boolean property defining if tickers are necessary.
-        If no Pairlist requires tickers, an empty Dict is passed
-        as tickers argument to filter_pairlist
-        """
-        return False
-
     def short_desc(self) -> str:
-        """
-        Short whitelist method description - used for startup-messages
-        """
+        """Short whitelist method description - used for startup-messages"""
         if self._number_pairs:
             return f"{self.name} - Taking {self._number_pairs} Pairs, starting from {self._offset}."
         return f"{self.name} - Offsetting pairs by {self._offset}."

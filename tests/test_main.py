@@ -87,6 +87,7 @@ def test_main_fatal_exception(mocker, default_conf, caplog) -> None:
         main(args)
     assert log_has("Using config: tests/testdata/testconfigs/main_test_config.json ...", caplog)
     assert log_has("Fatal exception!", caplog)
+    assert log_has_re(r"Using CCXT \d+\.\d+\.\d+", caplog)
 
 
 def test_main_keyboard_interrupt(mocker, default_conf, caplog) -> None:
@@ -164,8 +165,9 @@ def test_main_ConfigurationError(mocker, default_conf, caplog) -> None:
     args = ["list-exchanges"]
 
     # Test Main + the KeyboardInterrupt exception
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as ex:
         main(args)
+    assert ex.value.code == 2
     assert log_has_re("Configuration error: Oh snap!", caplog)
 
 

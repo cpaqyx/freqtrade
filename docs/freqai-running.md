@@ -45,7 +45,7 @@ FreqAI stores new model files after each successful training. These files become
     }
 ```
 
-This will automatically purge all models older than the four most recently trained ones to save disk space. Inputing "0" will never purge any models.
+This will automatically purge all models older than the four most recently trained ones to save disk space. Inputting "0" will never purge any models.
 
 ## Backtesting
 
@@ -86,6 +86,10 @@ To save the models generated during a particular backtest so that you can start 
 !!! Note
     To ensure that the model can be reused, freqAI will call your strategy with a dataframe of length 1. 
     If your strategy requires more data than this to generate the same features, you can't reuse backtest predictions for live deployment and need to update your `identifier` for each new backtest.
+
+!!! Danger "Security notice"
+    Loading saved models from disk can cause security issues if using remote model files (files you downloaded from the internet or received from an untrusted source) due to having the necessity to have `weights_only=False`, which can cause security problems.
+    As long as you only load models that you have trained yourself, there is no risk.
 
 ### Backtest live collected predictions
 

@@ -29,7 +29,6 @@ from freqtrade.freqai.utils import get_tb_logger, plot_feature_importance, recor
 from freqtrade.strategy.interface import IStrategy
 
 
-pd.options.mode.chained_assignment = None
 logger = logging.getLogger(__name__)
 
 
@@ -118,9 +117,7 @@ class IFreqaiModel(ABC):
         record_params(config, self.full_path)
 
     def __getstate__(self):
-        """
-        Return an empty state to be pickled in hyperopt
-        """
+        """Return an empty state to be pickled in hyperopt"""
         return {}
 
     def assert_config(self, config: Config) -> None:
@@ -186,7 +183,6 @@ class IFreqaiModel(ABC):
         when SIGINT is sent.
         """
         self.dd.save_historic_predictions_to_disk()
-        return
 
     def shutdown(self):
         """
@@ -211,9 +207,7 @@ class IFreqaiModel(ABC):
             )
 
     def start_scanning(self, *args, **kwargs) -> None:
-        """
-        Start `self._start_scanning` in a separate thread
-        """
+        """Start `self._start_scanning` in a separate thread"""
         _thread = threading.Thread(target=self._start_scanning, args=args, kwargs=kwargs)
         self._threads.append(_thread)
         _thread.start()
@@ -227,6 +221,10 @@ class IFreqaiModel(ABC):
         """
         while not self._stop_event.is_set():
             time.sleep(1)
+
+            if not self.train_queue:
+                continue
+
             pair = self.train_queue[0]
 
             # ensure pair is available in dp
@@ -377,6 +375,12 @@ class IFreqaiModel(ABC):
                         )
                         self.model = None
 
+                    if self.model is None:
+                        # Persist metadata (feature list) to enable freqUI after backtest
+                        self.dd.save_metadata(dk)
+                        self._append_null_backtesting_predictions(dk, dataframe_backtest)
+                        continue
+
                     self.dd.pair_dict[pair]["trained_timestamp"] = int(tr_train.stopts)
                     if self.plot_features and self.model is not None:
                         plot_feature_importance(self.model, pair, dk, self.plot_features)
@@ -398,6 +402,25 @@ class IFreqaiModel(ABC):
         dk.fill_predictions(dataframe)
 
         return dk
+
+    def _append_null_backtesting_predictions(
+        self, dk: FreqaiDataKitchen, dataframe_backtest: DataFrame
+    ) -> None:
+        """Append neutral predictions for a backtest window whose model training failed."""
+        labels = dk.label_list + dk.unique_class_list
+        predictions = DataFrame(0, index=range(len(dataframe_backtest)), columns=labels)
+        do_preds = np.zeros(len(dataframe_backtest), dtype=np.int_)
+        dk.DI_values = np.zeros(len(dataframe_backtest))
+
+        labels_mean = dk.data.setdefault("labels_mean", {})
+        labels_std = dk.data.setdefault("labels_std", {})
+        for label in labels:
+            labels_mean[label] = 0
+            labels_std[label] = 0
+
+        append_df = dk.get_predictions_to_append(predictions, do_preds, dataframe_backtest)
+        dk.append_predictions(append_df)
+        dk.save_backtesting_prediction(append_df)
 
     def start_live(
         self, dataframe: DataFrame, metadata: dict, strategy: IStrategy, dk: FreqaiDataKitchen
@@ -582,10 +605,8 @@ class IFreqaiModel(ABC):
         return file_exists
 
     def set_full_path(self) -> None:
-        """
-        Creates and sets the full path for the identifier
-        """
-        self.full_path = Path(self.config["user_data_dir"] / "models" / f"{self.identifier}")
+        """Creates and sets the full path for the identifier"""
+        self.full_path = FreqaiDataKitchen.get_full_models_path(self.config)
         self.full_path.mkdir(parents=True, exist_ok=True)
 
     def extract_data_and_train_model(
@@ -667,33 +688,33 @@ class IFreqaiModel(ABC):
         """
 
         self.dd.historic_predictions[pair] = pred_df
-        hist_preds_df = self.dd.historic_predictions[pair]
 
         self.set_start_dry_live_date(strat_df)
 
-        for label in hist_preds_df.columns:
-            if hist_preds_df[label].dtype == object:
+        for label in pred_df.columns:
+            if pd.api.types.is_string_dtype(pred_df[label].dtype):
                 continue
-            hist_preds_df[f"{label}_mean"] = 0
-            hist_preds_df[f"{label}_std"] = 0
+            pred_df[f"{label}_mean"] = 0
+            pred_df[f"{label}_std"] = 0
 
-        hist_preds_df["do_predict"] = 0
+        pred_df["do_predict"] = 0
 
         if self.freqai_info["feature_parameters"].get("DI_threshold", 0) > 0:
-            hist_preds_df["DI_values"] = 0
+            pred_df["DI_values"] = 0
 
         for return_str in dk.data["extra_returns_per_train"]:
-            hist_preds_df[return_str] = dk.data["extra_returns_per_train"][return_str]
+            pred_df[return_str] = dk.data["extra_returns_per_train"][return_str]
 
-        hist_preds_df["high_price"] = strat_df["high"]
-        hist_preds_df["low_price"] = strat_df["low"]
-        hist_preds_df["close_price"] = strat_df["close"]
-        hist_preds_df["date_pred"] = strat_df["date"]
+        # pred_df is always 0-indexed and corresponds row-for-row (positionally) to strat_df.
+        # Reset strat_df's index to match, to protect from strategies dropping rows.
+        strat_df_fixed = strat_df.reset_index(drop=True)
+        pred_df["high_price"] = strat_df_fixed["high"]
+        pred_df["low_price"] = strat_df_fixed["low"]
+        pred_df["close_price"] = strat_df_fixed["close"]
+        pred_df["date_pred"] = strat_df_fixed["date"]
 
     def fit_live_predictions(self, dk: FreqaiDataKitchen, pair: str) -> None:
-        """
-        Fit the labels with a gaussian distribution
-        """
+        """Fit the labels with a gaussian distribution"""
         import scipy as spy
 
         # add classes from classifier label types if used
@@ -702,18 +723,16 @@ class IFreqaiModel(ABC):
         num_candles = self.freqai_info.get("fit_live_predictions_candles", 100)
         dk.data["labels_mean"], dk.data["labels_std"] = {}, {}
         for label in full_labels:
-            if self.dd.historic_predictions[dk.pair][label].dtype == object:
+            if pd.api.types.is_string_dtype(self.dd.historic_predictions[dk.pair][label].dtype):
                 continue
             f = spy.stats.norm.fit(self.dd.historic_predictions[dk.pair][label].tail(num_candles))
             dk.data["labels_mean"][label], dk.data["labels_std"][label] = f[0], f[1]
 
-        return
-
     def inference_timer(self, do: Literal["start", "stop"] = "start", pair: str = ""):
         """
         Timer designed to track the cumulative time spent in FreqAI for one pass through
-        the whitelist. This will check if the time spent is more than 1/4 the time
-        of a single candle, and if so, it will warn the user of degraded performance
+        the whitelist. Warnings about degraded Performance will be tracked by
+        freqtradebot independent of freqAI.
         """
         if do == "start":
             self.pair_it += 1
@@ -730,7 +749,6 @@ class IFreqaiModel(ABC):
                 )
                 self.pair_it = 0
                 self.inference_time = 0
-        return
 
     def train_timer(self, do: Literal["start", "stop"] = "start", pair: str = ""):
         """
@@ -751,7 +769,6 @@ class IFreqaiModel(ABC):
                 logger.info(f"Total time spent training pairlist {self.train_time:.2f} seconds")
                 self.pair_it_train = 0
                 self.train_time = 0
-        return
 
     def get_init_model(self, pair: str) -> Any:
         if pair not in self.dd.model_dictionary or not self.continual_learning:
@@ -885,6 +902,13 @@ class IFreqaiModel(ABC):
                 )
             ]
 
+            def set_value(index: int, col: str, value: Any) -> None:
+                # .at is faster, but can't create new columns
+                if col in dk.full_df.columns:
+                    dk.full_df.at[index, col] = value
+                else:
+                    dk.full_df.loc[index, col] = value
+
             for index in range(len(dk.full_df)):
                 if index >= fit_live_predictions_candles:
                     self.dd.historic_predictions[self.dk.pair] = dk.full_df.iloc[
@@ -892,21 +916,19 @@ class IFreqaiModel(ABC):
                     ]
                     self.fit_live_predictions(self.dk, self.dk.pair)
                     for label in label_columns:
-                        if dk.full_df[label].dtype == object:
+                        if pd.api.types.is_string_dtype(dk.full_df[label].dtype):
                             continue
                         if "labels_mean" in self.dk.data:
-                            dk.full_df.at[index, f"{label}_mean"] = self.dk.data["labels_mean"][
-                                label
-                            ]
+                            set_value(index, f"{label}_mean", self.dk.data["labels_mean"][label])
                         if "labels_std" in self.dk.data:
-                            dk.full_df.at[index, f"{label}_std"] = self.dk.data["labels_std"][label]
+                            set_value(index, f"{label}_std", self.dk.data["labels_std"][label])
 
                     for extra_col in self.dk.data["extra_returns_per_train"]:
-                        dk.full_df.at[index, f"{extra_col}"] = self.dk.data[
-                            "extra_returns_per_train"
-                        ][extra_col]
-
-        return
+                        set_value(
+                            index,
+                            f"{extra_col}",
+                            self.dk.data["extra_returns_per_train"][extra_col],
+                        )
 
     def update_metadata(self, metadata: dict[str, Any]):
         """
@@ -948,7 +970,7 @@ class IFreqaiModel(ABC):
         return dk
 
     # Following methods which are overridden by user made prediction models.
-    # See freqai/prediction_models/CatboostPredictionModel.py for an example.
+    # See freqai/prediction_models/XGBoostRegressor.py for an example.
 
     @abstractmethod
     def train(self, unfiltered_df: DataFrame, pair: str, dk: FreqaiDataKitchen, **kwargs) -> Any:
@@ -964,7 +986,7 @@ class IFreqaiModel(ABC):
     def fit(self, data_dictionary: dict[str, Any], dk: FreqaiDataKitchen, **kwargs) -> Any:
         """
         Most regressors use the same function names and arguments e.g. user
-        can drop in LGBMRegressor in place of CatBoostRegressor and all data
+        can drop in LGBMRegressor in place of XGBoostRegressor and all data
         management will be properly handled by Freqai.
         :param data_dictionary: Dict = the dictionary constructed by DataHandler to hold
                                 all the training and test data/labels.
@@ -989,9 +1011,7 @@ class IFreqaiModel(ABC):
 
     # deprecated functions
     def data_cleaning_train(self, dk: FreqaiDataKitchen, pair: str):
-        """
-        throw deprecation warning if this function is called
-        """
+        """throw deprecation warning if this function is called"""
         logger.warning(
             f"Your model {self.__class__.__name__} relies on the deprecated"
             " data pipeline. Please update your model to use the new data pipeline."
@@ -1016,12 +1036,9 @@ class IFreqaiModel(ABC):
 
         dd["train_labels"], _, _ = dk.label_pipeline.fit_transform(dd["train_labels"])
         dd["test_labels"], _, _ = dk.label_pipeline.transform(dd["test_labels"])
-        return
 
     def data_cleaning_predict(self, dk: FreqaiDataKitchen, pair: str):
-        """
-        throw deprecation warning if this function is called
-        """
+        """throw deprecation warning if this function is called"""
         logger.warning(
             f"Your model {self.__class__.__name__} relies on the deprecated"
             " data pipeline. Please update your model to use the new data pipeline."
@@ -1037,4 +1054,3 @@ class IFreqaiModel(ABC):
         else:
             dk.DI_values = np.zeros(outliers.shape[0])
         dk.do_predict = outliers
-        return

@@ -1,8 +1,7 @@
-"""
-This module contains the argument manager class
-"""
+"""This module contains the argument manager class"""
 
 from argparse import ArgumentParser, Namespace, _ArgumentGroup
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -99,10 +98,18 @@ ARGS_BACKTEST_SHOW = [
     "exportfilename",
     "exportdirectory",
     "backtest_show_pair_list",
+    "backtest_show_params",
+    "backtest_export_params",
     "backtest_breakdown",
 ]
 
-ARGS_LIST_EXCHANGES = ["print_one_column", "list_exchanges_all", "trading_mode", "dex_exchanges"]
+ARGS_LIST_EXCHANGES = [
+    "print_one_column",
+    "list_exchanges_all",
+    "trading_mode",
+    "dex_exchanges",
+    "list_exchanges_futures_options",
+]
 
 ARGS_LIST_TIMEFRAMES = ["exchange", "print_one_column", "trading_mode"]
 
@@ -174,6 +181,7 @@ ARGS_DOWNLOAD_DATA = [
     "dataformat_ohlcv",
     "dataformat_trades",
     "trading_mode",
+    "candle_types",
     "prepend_data",
 ]
 
@@ -270,7 +278,7 @@ ARGS_LOOKAHEAD_ANALYSIS = [
 ARGS_RECURSIVE_ANALYSIS = ["timeframe", "timerange", "dataformat_ohlcv", "pairs", "startup_candle"]
 
 # Command level configs - keep at the bottom of the above definitions
-NO_CONF_REQURIED = [
+NO_CONF_REQUIRED = [
     "backtest-filter",
     "backtesting-show",
     "convert-data",
@@ -297,9 +305,7 @@ NO_CONF_ALLOWED = ["create-userdir", "list-exchanges", "new-strategy"]
 
 
 class Arguments:
-    """
-    Arguments Class. Manage the arguments received by the cli
-    """
+    """Arguments Class. Manage the arguments received by the cli"""
 
     def __init__(self, args: list[str] | None) -> None:
         self.args = args
@@ -317,9 +323,7 @@ class Arguments:
         return vars(self._parsed_arg)
 
     def _parse_args(self) -> Namespace:
-        """
-        Parses given arguments and returns an argparse Namespace instance.
-        """
+        """Parses given arguments and returns an argparse Namespace instance."""
         parsed_arg = self.parser.parse_args(self.args)
 
         # Workaround issue in argparse with action='append' and default value
@@ -338,7 +342,7 @@ class Arguments:
             else:
                 # Else use "config.json".
                 cfgfile = Path.cwd() / DEFAULT_CONFIG
-                conf_optional = "command" in parsed_arg and parsed_arg.command in NO_CONF_REQURIED
+                conf_optional = "command" in parsed_arg and parsed_arg.command in NO_CONF_REQUIRED
                 if cfgfile.is_file() or not conf_optional:
                     # Only inject config if the file exists, or if the config is required
                     parsed_arg.config = [DEFAULT_CONFIG]
@@ -348,7 +352,11 @@ class Arguments:
     def _build_args(self, optionlist: list[str], parser: ArgumentParser | _ArgumentGroup) -> None:
         for val in optionlist:
             opt = AVAILABLE_CLI_OPTIONS[val]
-            parser.add_argument(*opt.cli, dest=val, **opt.kwargs)
+            options = deepcopy(opt.kwargs)
+            help_text = options.pop("help", None)
+            if opt.fthelp and isinstance(opt.fthelp, dict) and hasattr(parser, "prog"):
+                help_text = opt.fthelp.get(parser.prog, help_text)
+            parser.add_argument(*opt.cli, dest=val, help=help_text, **options)
 
     def _build_subcommands(self) -> None:
         """
@@ -522,7 +530,7 @@ class Arguments:
         # Add edge subcommand
         edge_cmd = subparsers.add_parser(
             "edge",
-            help="Edge module. No longer part of Freqtrade",
+            # help="Edge module. No longer part of Freqtrade",
             parents=[_common_parser, _strategy_parser],
         )
         edge_cmd.set_defaults(func=start_edge)

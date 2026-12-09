@@ -73,10 +73,10 @@ def validate_config_schema(conf: dict[str, Any], preliminary: bool = False) -> d
 def validate_config_consistency(conf: dict[str, Any], *, preliminary: bool = False) -> None:
     """
     Validate the configuration consistency.
-    Should be ran after loading both configuration and strategy,
+    Should be run after loading both configuration and strategy,
     since strategies can set certain configuration settings too.
     :param conf: Config in JSON format
-    :return: Returns None if everything is ok, otherwise throw an ConfigurationError
+    :return: Returns None if everything is ok, otherwise throw a ConfigurationError
     """
 
     # validating trailing stoploss
@@ -92,6 +92,7 @@ def validate_config_consistency(conf: dict[str, Any], *, preliminary: bool = Fal
     _validate_consumers(conf)
     validate_migrated_strategy_settings(conf)
     _validate_orderflow(conf)
+    _validate_demo_trading(conf)
 
     # validate configuration before returning
     logger.info("Validating configuration ...")
@@ -110,9 +111,7 @@ def _validate_unlimited_amount(conf: dict[str, Any]) -> None:
 
 
 def _validate_price_config(conf: dict[str, Any]) -> None:
-    """
-    When using market orders, price sides must be using the "other" side of the price
-    """
+    """When using market orders, price sides must be using the "other" side of the price"""
     if conf.get("order_types", {}).get("entry") == "market" and conf.get("entry_pricing", {}).get(
         "price_side"
     ) not in ("ask", "other"):
@@ -137,12 +136,11 @@ def _validate_trailing_stoploss(conf: dict[str, Any]) -> None:
     tsl_offset = float(conf.get("trailing_stop_positive_offset", 0))
     tsl_only_offset = conf.get("trailing_only_offset_is_reached", False)
 
-    if tsl_only_offset:
-        if tsl_positive == 0.0:
-            raise ConfigurationError(
-                "The config trailing_only_offset_is_reached needs "
-                "trailing_stop_positive_offset to be more than 0 in your config."
-            )
+    if tsl_only_offset and tsl_positive == 0.0:
+        raise ConfigurationError(
+            "The config trailing_only_offset_is_reached needs "
+            "trailing_stop_positive_offset to be more than 0 in your config."
+        )
     if tsl_positive > 0 and 0 < tsl_offset <= tsl_positive:
         raise ConfigurationError(
             "The config trailing_stop_positive_offset needs "
@@ -158,9 +156,7 @@ def _validate_trailing_stoploss(conf: dict[str, Any]) -> None:
 
 
 def _validate_edge(conf: dict[str, Any]) -> None:
-    """
-    Edge and Dynamic whitelist should not both be enabled, since edge overrides dynamic whitelists.
-    """
+    """Edge and Dynamic whitelist can't both be enabled, as edge overrides dynamic whitelists."""
 
     if conf.get("edge", {}).get("enabled"):
         raise ConfigurationError(
@@ -169,9 +165,7 @@ def _validate_edge(conf: dict[str, Any]) -> None:
 
 
 def _validate_whitelist(conf: dict[str, Any]) -> None:
-    """
-    Dynamic whitelist does not require pair_whitelist to be set - however StaticWhitelist does.
-    """
+    """Dynamic whitelist doesn't require pair_whitelist to be set - but StaticWhitelist does."""
     if conf.get("runmode", RunMode.OTHER) in [
         RunMode.OTHER,
         RunMode.PLOT,
@@ -406,11 +400,15 @@ def _validate_consumers(conf: dict[str, Any]) -> None:
 
 
 def _validate_orderflow(conf: dict[str, Any]) -> None:
-    if conf.get("exchange", {}).get("use_public_trades"):
-        if "orderflow" not in conf:
-            raise ConfigurationError(
-                "Orderflow is a required configuration key when using public trades."
-            )
+    if conf.get("exchange", {}).get("use_public_trades") and "orderflow" not in conf:
+        raise ConfigurationError(
+            "Orderflow is a required configuration key when using public trades."
+        )
+
+
+def _validate_demo_trading(conf: dict[str, Any]) -> None:
+    if conf.get("exchange", {}).get("demo_trading", False) and conf.get("dry_run", False):
+        raise ConfigurationError("Demo trading cannot be used together with dry_run.")
 
 
 def _strategy_settings(conf: dict[str, Any]) -> None:

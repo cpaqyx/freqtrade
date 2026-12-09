@@ -14,7 +14,6 @@ from freqtrade.exceptions import (
 from freqtrade.exchange import Exchange
 from freqtrade.exchange.common import API_RETRY_COUNT, retrier
 from freqtrade.exchange.exchange_types import CcxtOrder, FtHas
-from freqtrade.misc import safe_value_fallback2
 from freqtrade.util import dt_now, dt_ts
 
 
@@ -29,15 +28,17 @@ class Okx(Exchange):
 
     _ft_has: FtHas = {
         "ohlcv_candle_limit": 100,  # Warning, special case with data prior to X months
-        "mark_ohlcv_timeframe": "4h",
-        "funding_fee_timeframe": "8h",
-        "stoploss_order_types": {"limit": "limit"},
+        "l2_limit_upper": 5000,
+        "stoploss_order_types": {"limit": "limit", "market": "market"},
         "stoploss_on_exchange": True,
+        "stoploss_query_requires_stop_flag": True,
         "trades_has_history": False,  # Endpoint doesn't have a "since" parameter
-        "ws_enabled": True,
+        "ws_orderbook_depth": 400,
+        "ws_enabled": {"ohlcv": True, "orderbook": True},
     }
     _ft_has_futures: FtHas = {
         "tickers_have_quoteVolume": False,
+        "funding_history_limit": 100,
         "stop_price_type_field": "slTriggerPxType",
         "stop_price_type_value_mapping": {
             PriceType.LAST: "last",
@@ -45,7 +46,9 @@ class Okx(Exchange):
             PriceType.INDEX: "index",
         },
         "stoploss_blocks_assets": False,
-        "ws_enabled": True,
+        "ws_enabled": {"ohlcv": True, "orderbook": True},
+        # ccxt maps "total" to the currency's "eq" (equity), which includes unrealized PnL
+        "balance_includes_unrealized_pnl": True,
     }
 
     _supported_trading_mode_margin_pairs: list[tuple[TradingMode, MarginMode]] = [
@@ -73,7 +76,7 @@ class Okx(Exchange):
         * additional data:
             * 100 candles for additional candles
         :param timeframe: Timeframe to check
-        :param candle_type: Candle-type
+        :param candle_type: Candle type to use (spot, futures, funding_rate, ...)
         :param since_ms: Starting timestamp
         :return: Candle limit as integer
         """
@@ -176,6 +179,32 @@ class Okx(Exchange):
             except ccxt.BaseError as e:
                 raise OperationalException(e) from e
 
+    def fill_leverage_tiers(self) -> None:
+        """
+        Okx tiers are in contracts (minSz / maxSz), not in quote currency.
+        Convert them to quote notional using contractSize and the current price.
+        Pairs without price or contractSize get no tiers.
+        Current price is taken from the last ticker price for the pair.
+        This also works for backtesting because also leverage-tiers are not historic.
+        """
+        leverage_tiers = self.load_leverage_tiers()
+        tickers = self.get_tickers(market_type=TradingMode.FUTURES)
+        for pair, tiers in leverage_tiers.items():
+            price = tickers[pair]["last"] if pair in tickers else None
+            contract_size = self.markets.get(pair, {}).get("contractSize")
+            if not price or not contract_size:
+                logger.warning(f"Could not convert leverage tiers for {pair}, skipping.")
+                continue
+            pair_tiers = []
+            for tier in tiers:
+                parsed = self.parse_leverage_tier(tier)
+                # Use Info field for now.
+                # Can be removed once https://github.com/ccxt/ccxt/issues/30864 is resolved.
+                parsed["minNotional"] = float(tier["info"]["minSz"]) * contract_size * price
+                parsed["maxNotional"] = float(tier["info"]["maxSz"]) * contract_size * price
+                pair_tiers.append(parsed)
+            self._leverage_tiers[pair] = pair_tiers
+
     def get_max_pair_stake_amount(self, pair: str, price: float, leverage: float = 1.0) -> float:
         if self.trading_mode == TradingMode.SPOT:
             return float("inf")  # Not actually inf, but this probably won't matter for SPOT
@@ -184,11 +213,16 @@ class Okx(Exchange):
             return float("inf")
 
         pair_tiers = self._leverage_tiers[pair]
-        return pair_tiers[-1]["maxNotional"] / leverage
+        last_max_notional = pair_tiers[-1]["maxNotional"]
+        if last_max_notional is None:
+            return float("inf")
+        return last_max_notional / leverage
 
     def _get_stop_params(self, side: BuySell, ordertype: str, stop_price: float) -> dict:
         params = super()._get_stop_params(side, ordertype, stop_price)
-        if self.trading_mode == TradingMode.FUTURES and self.margin_mode:
+        if self.trading_mode == TradingMode.SPOT:
+            params["tdMode"] = "cash"
+        elif self.trading_mode == TradingMode.FUTURES and self.margin_mode:
             params["tdMode"] = self.margin_mode.value
             params["posSide"] = self._get_posSide(side, True)
         return params
@@ -198,7 +232,7 @@ class Okx(Exchange):
             order.get("status", "open") == "closed"
             and (real_order_id := order.get("info", {}).get("ordId")) is not None
         ):
-            # Once a order triggered, we fetch the regular followup order.
+            # Once an order triggered, we fetch the regular followup order.
             order_reg = self.fetch_order(real_order_id, pair)
             self._log_exchange_response("fetch_stoploss_order1", order_reg)
             order_reg["id_stop"] = order_reg["id"]
@@ -259,21 +293,6 @@ class Okx(Exchange):
             except ccxt.BaseError as e:
                 raise OperationalException(e) from e
         raise RetryableOrderError(f"StoplossOrder not found (pair: {pair} id: {order_id}).")
-
-    def get_order_id_conditional(self, order: CcxtOrder) -> str:
-        if order.get("type", "") == "stop":
-            return safe_value_fallback2(order, order, "id_stop", "id")
-        return order["id"]
-
-    def cancel_stoploss_order(self, order_id: str, pair: str, params: dict | None = None) -> dict:
-        params1 = {"stop": True}
-        # 'ordType': 'conditional'
-        #
-        return self.cancel_order(
-            order_id=order_id,
-            pair=pair,
-            params=params1,
-        )
 
     def _fetch_orders_emulate(self, pair: str, since_ms: int) -> list[CcxtOrder]:
         orders = []

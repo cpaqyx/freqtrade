@@ -1,6 +1,4 @@
-"""
-Delist pair list filter
-"""
+"""Delist pair list filter"""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -23,24 +21,14 @@ class DelistFilter(IPairList):
         self._max_days_from_now = self._pairlistconfig.get("max_days_from_now", 0)
         if self._max_days_from_now < 0:
             raise ConfigurationError("DelistFilter requires max_days_from_now to be >= 0")
-        if not self._exchange._ft_has["has_delisting"]:
+        if not self._exchange.get_option("has_delisting"):
             raise ConfigurationError(
-                "DelistFilter doesn't support this exchange and trading mode combination.",
+                f"DelistFilter doesn't support {self._exchange.name} in "
+                f"{self._exchange.trading_mode} mode."
             )
 
-    @property
-    def needstickers(self) -> bool:
-        """
-        Boolean property defining if tickers are necessary.
-        If no Pairlist requires tickers, an empty Dict is passed
-        as tickers argument to filter_pairlist
-        """
-        return False
-
     def short_desc(self) -> str:
-        """
-        Short whitelist method description - used for startup-messages
-        """
+        """Short whitelist method description - used for startup-messages"""
         return (
             f"{self.name} - Filtering pairs that will be delisted"
             + (

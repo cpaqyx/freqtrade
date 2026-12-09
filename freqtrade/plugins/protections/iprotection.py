@@ -60,9 +60,7 @@ class IProtection(LoggingMixin, ABC):
 
     @property
     def stop_duration_str(self) -> str:
-        """
-        Output configured stop duration in either candles or minutes
-        """
+        """Output configured stop duration in either candles or minutes"""
         if self._stop_duration_candles:
             return (
                 f"{self._stop_duration_candles} "
@@ -73,9 +71,7 @@ class IProtection(LoggingMixin, ABC):
 
     @property
     def lookback_period_str(self) -> str:
-        """
-        Output configured lookback period in either candles or minutes
-        """
+        """Output configured lookback period in either candles or minutes"""
         if self._lookback_period_candles:
             return (
                 f"{self._lookback_period_candles} "
@@ -86,9 +82,7 @@ class IProtection(LoggingMixin, ABC):
 
     @property
     def unlock_reason_time_element(self) -> str:
-        """
-        Output configured unlock time or stop duration
-        """
+        """Output configured unlock time or stop duration"""
         if self._unlock_at is not None:
             return f"until {self._unlock_at}"
         else:
@@ -102,7 +96,9 @@ class IProtection(LoggingMixin, ABC):
         """
 
     @abstractmethod
-    def global_stop(self, date_now: datetime, side: LongShort) -> ProtectionReturn | None:
+    def global_stop(
+        self, date_now: datetime, side: LongShort, starting_balance: float
+    ) -> ProtectionReturn | None:
         """
         Stops trading (position entering) for all pairs
         This must evaluate to true for the whole period of the "cooldown period".
@@ -110,7 +106,7 @@ class IProtection(LoggingMixin, ABC):
 
     @abstractmethod
     def stop_per_pair(
-        self, pair: str, date_now: datetime, side: LongShort
+        self, pair: str, date_now: datetime, side: LongShort, starting_balance: float
     ) -> ProtectionReturn | None:
         """
         Stops trading (position entering) for this pair

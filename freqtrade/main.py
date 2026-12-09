@@ -6,20 +6,13 @@ Read the documentation to know what cli arguments you need.
 
 import logging
 import sys
-from pathlib import Path
-from typing import Any
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+from importlib.metadata import version
 
 
 # check min. python version
-if sys.version_info < (3, 11):  # pragma: no cover  # noqa: UP036
-    sys.exit("Freqtrade requires Python version >= 3.11")
+if sys.version_info < (3, 12):  # pragma: no cover  # noqa: UP036
+    sys.exit("Freqtrade requires Python version >= 3.12")
 
-# ruff: noqa: E402  # Allow project path adjustments before importing freqtrade modules
 from freqtrade import __version__
 from freqtrade.commands import Arguments
 from freqtrade.constants import DOCS_LINK
@@ -42,7 +35,7 @@ def main(sysargv: list[str] | None = None) -> None:
     :return: None
     """
 
-    return_code: Any = 1
+    return_code: int | None = None
     try:
         setup_logging_pre()
         asyncio_setup()
@@ -55,6 +48,7 @@ def main(sysargv: list[str] | None = None) -> None:
             return_code = 0
         elif "func" in args:
             logger.info(f"freqtrade {__version__}")
+            logger.info(f"Using CCXT {version('ccxt')}")
             gc_set_threshold()
             set_mp_start_method()
             return_code = args["func"](args)
@@ -69,21 +63,21 @@ def main(sysargv: list[str] | None = None) -> None:
                 "`freqtrade --help` or `freqtrade <command> --help`."
             )
 
-    except SystemExit as e:  # pragma: no cover
-        return_code = e
     except KeyboardInterrupt:
         logger.info("SIGINT received, aborting ...")
-        return_code = 0
+        return_code = 130
     except ConfigurationError as e:
         logger.error(
             f"Configuration error: {e}\n"
             f"Please make sure to review the documentation at {DOCS_LINK}."
         )
+        return_code = 2
     except FreqtradeException as e:
         logger.error(str(e))
         return_code = 2
     except Exception:
         logger.exception("Fatal exception!")
+        return_code = 1
     finally:
         sys.exit(return_code)
 

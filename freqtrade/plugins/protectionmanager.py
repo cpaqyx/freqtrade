@@ -1,6 +1,4 @@
-"""
-Protection manager class
-"""
+"""Protection manager class"""
 
 import logging
 from datetime import UTC, datetime
@@ -36,52 +34,62 @@ class ProtectionManager:
 
     @property
     def name_list(self) -> list[str]:
-        """
-        Get list of loaded Protection Handler names
-        """
+        """Get list of loaded Protection Handler names"""
         return [p.name for p in self._protection_handlers]
 
     def short_desc(self) -> list[dict]:
-        """
-        List of short_desc for each Pairlist Handler
-        """
+        """List of short_desc for each Protection Handler"""
         return [{p.name: p.short_desc()} for p in self._protection_handlers]
 
-    def global_stop(self, now: datetime | None = None, side: LongShort = "long") -> PairLock | None:
+    def global_stop(
+        self, now: datetime | None = None, side: LongShort = "long", starting_balance: float = 0.0
+    ) -> PairLock | None:
         if not now:
             now = datetime.now(UTC)
         result = None
         for protection_handler in self._protection_handlers:
             if protection_handler.has_global_stop:
-                lock = protection_handler.global_stop(date_now=now, side=side)
-                if lock and lock.until:
-                    if not PairLocks.is_global_lock(lock.until, side=lock.lock_side):
-                        result = PairLocks.lock_pair(
-                            "*", lock.until, lock.reason, now=now, side=lock.lock_side
-                        )
+                lock = protection_handler.global_stop(
+                    date_now=now, side=side, starting_balance=starting_balance
+                )
+                if (
+                    lock
+                    and lock.until
+                    and not PairLocks.is_global_lock(lock.until, side=lock.lock_side)
+                ):
+                    result = PairLocks.lock_pair(
+                        "*", lock.until, lock.reason, now=now, side=lock.lock_side
+                    )
         return result
 
     def stop_per_pair(
-        self, pair, now: datetime | None = None, side: LongShort = "long"
+        self,
+        pair,
+        now: datetime | None = None,
+        side: LongShort = "long",
+        starting_balance: float = 0.0,
     ) -> PairLock | None:
         if not now:
             now = datetime.now(UTC)
         result = None
         for protection_handler in self._protection_handlers:
             if protection_handler.has_local_stop:
-                lock = protection_handler.stop_per_pair(pair=pair, date_now=now, side=side)
-                if lock and lock.until:
-                    if not PairLocks.is_pair_locked(pair, lock.until, lock.lock_side):
-                        result = PairLocks.lock_pair(
-                            pair, lock.until, lock.reason, now=now, side=lock.lock_side
-                        )
+                lock = protection_handler.stop_per_pair(
+                    pair=pair, date_now=now, side=side, starting_balance=starting_balance
+                )
+                if (
+                    lock
+                    and lock.until
+                    and not PairLocks.is_pair_locked(pair, lock.until, lock.lock_side)
+                ):
+                    result = PairLocks.lock_pair(
+                        pair, lock.until, lock.reason, now=now, side=lock.lock_side
+                    )
         return result
 
     @staticmethod
     def validate_protections(protections: list[dict[str, Any]]) -> None:
-        """
-        Validate protection setup validity
-        """
+        """Validate protection setup validity"""
 
         for prot in protections:
             parsed_unlock_at = None

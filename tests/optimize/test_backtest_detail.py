@@ -1224,7 +1224,7 @@ tc58 = BTContainer(
         [0, 5000, 5050, 4950, 5000, 6172, 0, 0, 1, 0],
         [1, 5000, 5200, 4951, 5000, 6172, 0, 0, 0, 0],  # enter trade (signal on last candle)
         [2, 4900, 5250, 4900, 5100, 6172, 0, 0, 0, 1],  # Exit - delayed
-        [3, 5100, 5100, 4650, 4750, 6172, 0, 0, 0, 0],  #
+        [3, 5100, 5100, 4650, 4750, 6172, 0, 0, 0, 0],
         [4, 4750, 5100, 4350, 4750, 6172, 0, 0, 0, 0],
     ],
     stop_loss=-0.10,
@@ -1324,9 +1324,7 @@ TESTS = [
 
 @pytest.mark.parametrize("data", TESTS)
 def test_backtest_results(default_conf, mocker, caplog, data: BTContainer) -> None:
-    """
-    run functional tests
-    """
+    """run functional tests"""
     default_conf["stoploss"] = data.stop_loss
     default_conf["minimal_roi"] = data.roi
     default_conf["timeframe"] = tests_timeframe

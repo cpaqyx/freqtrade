@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import numpy as np
 import rapidjson
@@ -45,9 +45,7 @@ class HyperoptStateContainer:
 class HyperoptTools:
     @staticmethod
     def get_strategy_filename(config: Config, strategy_name: str) -> Path | None:
-        """
-        Get Strategy-location (filename) from strategy_name
-        """
+        """Get Strategy-location (filename) from strategy_name"""
         from freqtrade.resolvers.strategy_resolver import StrategyResolver
 
         strategy_objs = StrategyResolver.search_all_objects(
@@ -61,10 +59,19 @@ class HyperoptTools:
         return None
 
     @staticmethod
-    def export_params(params, strategy_name: str, filename: Path):
-        """
-        Generate files
-        """
+    def serialize_params(params: dict[str, Any], file_obj: TextIO) -> None:
+        """Serialize parameters to provided file object"""
+        rapidjson.dump(
+            params,
+            file_obj,
+            indent=2,
+            default=hyperopt_serializer,
+            number_mode=HYPER_PARAMS_FILE_FORMAT,
+        )
+
+    @staticmethod
+    def export_params(params: dict[str, Any], strategy_name: str, filename: Path) -> None:
+        """Generate files"""
         final_params = deepcopy(params["params_not_optimized"])
         final_params = deep_merge_dicts(params["params_details"], final_params)
         final_params = {
@@ -75,22 +82,17 @@ class HyperoptTools:
         }
         logger.info(f"Dumping parameters to {filename}")
         with filename.open("w") as f:
-            rapidjson.dump(
-                final_params,
-                f,
-                indent=2,
-                default=hyperopt_serializer,
-                number_mode=HYPER_PARAMS_FILE_FORMAT,
-            )
+            HyperoptTools.serialize_params(final_params, f)
 
     @staticmethod
-    def load_params(filename: Path) -> dict:
-        """
-        Load parameters from file
-        """
-        with filename.open("r") as f:
-            params = rapidjson.load(f, number_mode=HYPER_PARAMS_FILE_FORMAT)
-        return params
+    def load_params(data: bytes | str) -> dict[str, Any]:
+        """Load parameters from the raw content of a parameter file"""
+        return rapidjson.loads(data, number_mode=HYPER_PARAMS_FILE_FORMAT)
+
+    @staticmethod
+    def load_params_from_file(filename: Path) -> dict[str, Any]:
+        """Load parameters from file"""
+        return HyperoptTools.load_params(filename.read_text())
 
     @staticmethod
     def try_export_params(config: Config, strategy_name: str, params: dict):
@@ -104,9 +106,7 @@ class HyperoptTools:
 
     @staticmethod
     def has_space(config: Config, space: str) -> bool:
-        """
-        Tell if the space value is contained in the configuration
-        """
+        """Tell if the space value is contained in the configuration"""
         # The following spaces are not included in the 'default' set of spaces
         if space in ("trailing", "protection", "trades"):
             return any(s in config["spaces"] for s in [space, "all"])
@@ -115,9 +115,7 @@ class HyperoptTools:
 
     @staticmethod
     def _read_results(results_file: Path, batch_size: int = 10) -> Iterator[list[Any]]:
-        """
-        Stream hyperopt results from file
-        """
+        """Stream hyperopt results from file"""
         import rapidjson
 
         logger.info(f"Reading epochs from '{results_file}'")
@@ -190,9 +188,7 @@ class HyperoptTools:
         no_header: bool = False,
         header_str: str | None = None,
     ) -> None:
-        """
-        Display details of the hyperopt result
-        """
+        """Display details of the hyperopt result"""
         params = results.get("params_details", {})
         non_optimized = results.get("params_not_optimized", {})
 
@@ -309,9 +305,7 @@ class HyperoptTools:
 
     @staticmethod
     def _pprint_dict(params, non_optimized, indent: int = 4):
-        """
-        Pretty-print hyperopt results (based on 2 dicts - with add. comment)
-        """
+        """Pretty-print hyperopt results (based on 2 dicts - with add. comment)"""
         p = params.copy()
         p.update(non_optimized)
         result = "{\n"
@@ -331,9 +325,7 @@ class HyperoptTools:
 
     @staticmethod
     def format_results_explanation_string(results_metrics: dict, stake_currency: str) -> str:
-        """
-        Return the formatted results explanation in a string
-        """
+        """Return the formatted results explanation in a string"""
         return (
             f"{results_metrics['total_trades']:6d} trades. "
             f"{results_metrics['wins']}/{results_metrics['draws']}"
@@ -356,9 +348,7 @@ class HyperoptTools:
 
     @staticmethod
     def export_csv_file(config: Config, results: list, csv_file: str) -> None:
-        """
-        Log result to csv-file
-        """
+        """Log result to csv-file"""
         if not results:
             return
 
@@ -396,7 +386,7 @@ class HyperoptTools:
         ]
         perc_multi = 100
 
-        param_metrics = [("params_dict." + param) for param in results[0]["params_dict"].keys()]
+        param_metrics = [("params_dict." + param) for param in results[0]["params_dict"]]
         trials = trials[base_metrics + param_metrics]
 
         base_columns = [

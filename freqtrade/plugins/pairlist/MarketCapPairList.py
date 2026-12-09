@@ -7,6 +7,7 @@ Provides dynamic pair list based on Market Cap
 import logging
 import math
 
+from freqtrade.constants import PairPrefixes
 from freqtrade.exceptions import OperationalException
 from freqtrade.exchange.exchange_types import Tickers
 from freqtrade.plugins.pairlist.IPairList import IPairList, PairlistParameter, SupportsBacktesting
@@ -25,10 +26,15 @@ class MarketCapPairList(IPairList):
         super().__init__(*args, **kwargs)
 
         self._mode = self._pairlistconfig.get("mode", "whitelist")
+        if self._mode not in ("whitelist", "blacklist"):
+            raise OperationalException(
+                f"{self.name}: `mode` not configured correctly (got `{self._mode}`). "
+                "Supported values are `whitelist` and `blacklist`."
+            )
 
         if (self._mode == "whitelist") and ("number_assets" not in self._pairlistconfig):
             raise OperationalException(
-                "`number_assets` not specified. Please check your configuration "
+                f"{self.name}: `number_assets` not specified. Please check your configuration "
                 'for "pairlist.config.number_assets"'
             )
 
@@ -37,7 +43,7 @@ class MarketCapPairList(IPairList):
         self._max_rank = self._pairlistconfig.get("max_rank", 30)
         self._refresh_period = self._pairlistconfig.get("refresh_period", 86400)
         self._categories = self._pairlistconfig.get("categories", [])
-        self._marketcap_cache: FtTTLCache = FtTTLCache(maxsize=1, ttl=self._refresh_period)
+        self._marketcap_cache: FtTTLCache = FtTTLCache(maxsize=2, ttl=self._refresh_period)
 
         _coingecko_config = self._config.get("coingecko", {})
 
@@ -53,7 +59,7 @@ class MarketCapPairList(IPairList):
             for category in self._categories:
                 if category not in category_ids:
                     raise OperationalException(
-                        f"Category {category} not in coingecko category list. "
+                        f"{self.name}: Category {category} not in coingecko category list. "
                         f"You can choose from {category_ids}"
                     )
 
@@ -64,19 +70,8 @@ class MarketCapPairList(IPairList):
                 "Please ensure this value is necessary for your use case.",
             )
 
-    @property
-    def needstickers(self) -> bool:
-        """
-        Boolean property defining if tickers are necessary.
-        If no Pairlist requires tickers, an empty Dict is passed
-        as tickers argument to filter_pairlist
-        """
-        return False
-
     def short_desc(self) -> str:
-        """
-        Short whitelist method description - used for startup-messages
-        """
+        """Short whitelist method description - used for startup-messages"""
         num = self._number_assets
         rank = self._max_rank
         mode = self._mode
@@ -132,7 +127,7 @@ class MarketCapPairList(IPairList):
             k
             for k in self._exchange.get_markets(
                 quote_currencies=[self._stake_currency], tradable_only=True, active_only=True
-            ).keys()
+            )
         ]
 
         return markets
@@ -162,9 +157,6 @@ class MarketCapPairList(IPairList):
 
         return pairlist
 
-    # Prefixes to test to discover coins like 1000PEPE/USDDT:USDT or KPEPE/USDC (hyperliquid)
-    prefixes = ("1000", "K")
-
     def resolve_marketcap_pair(
         self,
         pair: str,
@@ -179,7 +171,7 @@ class MarketCapPairList(IPairList):
             return pair
 
         if pair not in markets:
-            for prefix in self.prefixes:
+            for prefix in PairPrefixes:
                 test_prefix = f"{prefix}{pair}"
 
                 if test_prefix in pairlist:
@@ -228,7 +220,7 @@ class MarketCapPairList(IPairList):
             data.sort(key=lambda d: float(d.get("market_cap") or 0.0), reverse=True)
 
             if data:
-                marketcap_list = [row["symbol"] for row in data]
+                marketcap_list = list(dict.fromkeys(row["symbol"] for row in data))
                 self._marketcap_cache["marketcap"] = marketcap_list
 
         if marketcap_list:

@@ -1,14 +1,15 @@
-"""
-Unit test file for rpc/api_server.py
-"""
+"""Unit test file for rpc/api_server.py"""
 
 import asyncio
 import logging
 import time
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
-from unittest.mock import ANY, MagicMock, PropertyMock
+from typing import get_args
+from unittest.mock import ANY, AsyncMock, MagicMock, PropertyMock, patch
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
@@ -16,21 +17,32 @@ import rapidjson
 import uvicorn
 from fastapi import FastAPI, WebSocketDisconnect
 from fastapi.exceptions import HTTPException
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from requests.auth import _basic_auth_str
 from sqlalchemy import select
 
 from freqtrade.__init__ import __version__
 from freqtrade.enums import CandleType, RunMode, State, TradingMode
-from freqtrade.exceptions import DependencyException, ExchangeError, OperationalException
+from freqtrade.exceptions import (
+    ConfigurationError,
+    DependencyException,
+    ExchangeError,
+    OperationalException,
+)
 from freqtrade.loggers import setup_logging, setup_logging_pre
 from freqtrade.optimize.backtesting import Backtesting
 from freqtrade.persistence import CustomDataWrapper, Trade
 from freqtrade.rpc import RPC
 from freqtrade.rpc.api_server import ApiServer
 from freqtrade.rpc.api_server.api_auth import create_token, get_user_from_token
+from freqtrade.rpc.api_server.api_schemas import StrategyName
+from freqtrade.rpc.api_server.api_ws import channel_broadcaster
 from freqtrade.rpc.api_server.uvicorn_threaded import UvicornServer
 from freqtrade.rpc.api_server.webserver_bgwork import ApiBG
+from freqtrade.rpc.api_server.ws.channel import WebSocketChannel
+from freqtrade.strategy.hyper import HyperStrategyMixin
+from freqtrade.util import dt_ts
 from freqtrade.util.datetime_helpers import format_date
 from tests.conftest import (
     CURRENT_TEST_STRATEGY,
@@ -38,7 +50,6 @@ from tests.conftest import (
     create_mock_trades,
     create_mock_trades_usdt,
     generate_test_data,
-    get_mock_coro,
     get_patched_freqtradebot,
     log_has,
     log_has_re,
@@ -50,6 +61,7 @@ BASE_URI = "/api/v1"
 _TEST_USER = "FreqTrader"
 _TEST_PASS = "SuperSecurePassword1!"
 _TEST_WS_TOKEN = "secret_Ws_t0ken"
+_JWT_SECRET_KEY = "99980ff8fcf77f21ef610adb46b788c505b8483897bc26203b5591eefe0d15"
 
 
 @pytest.fixture
@@ -64,6 +76,7 @@ def botclient(default_conf, mocker):
                 "listen_ip_address": "127.0.0.1",
                 "listen_port": 8080,
                 "CORS_origins": ["http://example.com"],
+                "jwt_secret_key": _JWT_SECRET_KEY,
                 "username": _TEST_USER,
                 "password": _TEST_PASS,
                 "ws_token": _TEST_WS_TOKEN,
@@ -178,11 +191,12 @@ def test_api_ui_fallback(botclient, mocker):
     # Allow both fallback or real UI
     assert "`freqtrade install-ui`" in rc.text or "<!DOCTYPE html>" in rc.text
 
-    mocker.patch.object(Path, "is_file", MagicMock(side_effect=[True, False]))
-    rc = client_get(client, "%2F%2F%2Fetc/passwd")
-    assert rc.status_code == 200
+    for test_string in ["%2F%2F%2Fetc/passwd", "assets%2F..%2F..%2F..%2Fdeps.py"]:
+        with patch.object(Path, "is_file", MagicMock(side_effect=[True, False])):
+            rc = client_get(client, test_string)
+            assert rc.status_code == 200
 
-    assert "`freqtrade install-ui`" in rc.text
+            assert "`freqtrade install-ui`" in rc.text
 
 
 def test_api_ui_version(botclient, mocker):
@@ -196,22 +210,22 @@ def test_api_ui_version(botclient, mocker):
 
 def test_api_auth():
     with pytest.raises(ValueError):
-        create_token({"identity": {"u": "Freqtrade"}}, "secret1234", token_type="NotATokenType")
+        create_token({"identity": {"u": "Freqtrade"}}, _JWT_SECRET_KEY, token_type="NotATokenType")
 
-    token = create_token({"identity": {"u": "Freqtrade"}}, "secret1234")
+    token = create_token({"identity": {"u": "Freqtrade"}}, _JWT_SECRET_KEY)
     assert isinstance(token, str)
 
-    u = get_user_from_token(token, "secret1234")
+    u = get_user_from_token(token, _JWT_SECRET_KEY)
     assert u == "Freqtrade"
     with pytest.raises(HTTPException):
-        get_user_from_token(token, "secret1234", token_type="refresh")
+        get_user_from_token(token, _JWT_SECRET_KEY, token_type="refresh")
     # Create invalid token
-    token = create_token({"identity": {"u1": "Freqrade"}}, "secret1234")
+    token = create_token({"identity": {"u1": "Freqrade"}}, _JWT_SECRET_KEY)
     with pytest.raises(HTTPException):
-        get_user_from_token(token, "secret1234")
+        get_user_from_token(token, _JWT_SECRET_KEY)
 
     with pytest.raises(HTTPException):
-        get_user_from_token(b"not_a_token", "secret1234")
+        get_user_from_token(b"not_a_token", _JWT_SECRET_KEY)
 
 
 def test_api_ws_auth(botclient):
@@ -229,7 +243,7 @@ def test_api_ws_auth(botclient):
     with client.websocket_connect(url(good_token)):
         pass
 
-    jwt_secret = ftbot.config["api_server"].get("jwt_secret_key", "super-secret")
+    jwt_secret = ftbot.config["api_server"]["jwt_secret_key"]
     jwt_token = create_token({"identity": {"u": "Freqtrade"}}, jwt_secret)
     with client.websocket_connect(url(jwt_token)):
         pass
@@ -337,9 +351,7 @@ def test_api_stop_workflow(botclient):
 
 
 def test_api__init__(default_conf, mocker):
-    """
-    Test __init__() method
-    """
+    """Test __init__() method"""
     default_conf.update(
         {
             "api_server": {
@@ -378,9 +390,7 @@ def test_api_UvicornServer(mocker):
 
 
 def test_api_UvicornServer_run(mocker):
-    serve_mock = mocker.patch(
-        "freqtrade.rpc.api_server.uvicorn_threaded.UvicornServer.serve", get_mock_coro(None)
-    )
+    serve_mock = mocker.patch("freqtrade.rpc.api_server.uvicorn_threaded.UvicornServer.serve")
     s = UvicornServer(uvicorn.Config(MagicMock(), port=8080, host="127.0.0.1"))
     assert serve_mock.call_count == 0
 
@@ -391,9 +401,7 @@ def test_api_UvicornServer_run(mocker):
 
 
 def test_api_UvicornServer_run_no_uvloop(mocker, import_fails):
-    serve_mock = mocker.patch(
-        "freqtrade.rpc.api_server.uvicorn_threaded.UvicornServer.serve", get_mock_coro(None)
-    )
+    serve_mock = mocker.patch("freqtrade.rpc.api_server.uvicorn_threaded.UvicornServer.serve")
     asyncio.set_event_loop(asyncio.new_event_loop())
     s = UvicornServer(uvicorn.Config(MagicMock(), port=8080, host="127.0.0.1"))
     assert serve_mock.call_count == 0
@@ -450,6 +458,7 @@ def test_api_run(default_conf, mocker, caplog):
                 "listen_ip_address": "0.0.0.0",
                 "listen_port": 8089,
                 "password": "",
+                "jwt_secret_key": "super-secret",
             }
         }
     )
@@ -692,7 +701,17 @@ def test_api_show_config(botclient):
     assert "unfilledtimeout" in response
     assert "version" in response
     assert "api_version" in response
+    assert "proxy_coin" not in response
     assert 2.1 <= response["api_version"] < 3.0
+
+    # proxy_coin is only set when available
+    ftbot.config["proxy_coin"] = "BNFCR"
+    ftbot.config["trading_mode"] = "futures"
+    ftbot.config["margin_mode"] = "cross"
+
+    rc = client_get(client, f"{BASE_URI}/show_config")
+    response1 = rc.json()
+    assert response1["proxy_coin"] == "BNFCR"
 
 
 def test_api_daily(botclient, mocker, ticker, fee, markets):
@@ -891,13 +910,88 @@ def test_api_custom_data_single_trade(botclient, fee):
     assert_response(rc, 200)
 
     # CASE 3 Checking specific not existing key custom data of trade 1
-    rc = client_get(client, f"{BASE_URI}/trades/1/custom-data&key=test")
-    assert_response(rc, 404)
+    rc = client_get(client, f"{BASE_URI}/trades/1/custom-data?key=test")
+    assert_response(rc)
+    assert rc.json() == []
 
     # CASE 4 Trying to get custom-data from not existing trade
     rc = client_get(client, f"{BASE_URI}/trades/13/custom-data")
     assert_response(rc, 404)
     assert rc.json()["detail"] == "No trade found for trade_id: 13"
+
+
+@pytest.mark.usefixtures("init_persistence")
+@pytest.mark.parametrize("key", [None, "test_str"], ids=["empty-trade", "missing-key"])
+def test_api_custom_data_open_trades_first_trade_no_matching_data(botclient, fee, key):
+    _, client = botclient
+    create_mock_trades_usdt(fee, use_db=True)
+    open_trades = sorted(Trade.get_trades_proxy(is_open=True), key=lambda trade: trade.id)
+    first_trade, second_trade = open_trades[:2]
+
+    assert first_trade.get_all_custom_data() == []
+    if key is not None:
+        first_trade.set_custom_data("other_key", "other_value")
+        assert first_trade.get_custom_data("other_key") == "other_value"
+        assert first_trade.get_custom_data_entry(key) is None
+    second_trade.set_custom_data("test_str", "test_value")
+
+    query = f"?key={key}" if key is not None else ""
+    rc = client_get(client, f"{BASE_URI}/trades/open/custom-data{query}")
+    assert_response(rc)
+    assert rc.json() == [
+        {
+            "trade_id": second_trade.id,
+            "custom_data": [
+                {
+                    "key": "test_str",
+                    "type": "str",
+                    "value": "test_value",
+                    "created_at": ANY,
+                    "updated_at": None,
+                }
+            ],
+        }
+    ]
+
+
+@pytest.mark.usefixtures("init_persistence")
+@pytest.mark.parametrize("trade_id", [1, "open"])
+def test_api_custom_data_empty(botclient, fee, trade_id):
+    _, client = botclient
+    create_mock_trades_usdt(fee, use_db=True)
+
+    rc = client_get(client, f"{BASE_URI}/trades/{trade_id}/custom-data")
+    assert_response(rc)
+    assert rc.json() == []
+
+
+@pytest.mark.usefixtures("init_persistence")
+@pytest.mark.parametrize("empty_page", [False, True], ids=["no-open-trades", "past-last-page"])
+def test_api_custom_data_open_trades_empty_page(botclient, fee, empty_page):
+    _, client = botclient
+    offset = 0
+    if empty_page:
+        create_mock_trades_usdt(fee, use_db=True)
+        open_trades = Trade.get_trades_proxy(is_open=True)
+        for trade in open_trades:
+            trade.set_custom_data("test_str", "test_value")
+        offset = len(open_trades)
+
+    rc = client_get(client, f"{BASE_URI}/trades/open/custom-data?offset={offset}")
+    assert_response(rc)
+    assert rc.json() == []
+
+
+@pytest.mark.usefixtures("init_persistence")
+def test_api_custom_data_open_trades_missing_key(botclient, fee):
+    _, client = botclient
+    create_mock_trades_usdt(fee, use_db=True)
+    for trade in Trade.get_trades_proxy(is_open=True):
+        trade.set_custom_data("other_key", "other_value")
+
+    rc = client_get(client, f"{BASE_URI}/trades/open/custom-data?key=missing_key")
+    assert_response(rc)
+    assert rc.json() == []
 
 
 @pytest.mark.usefixtures("init_persistence")
@@ -1034,8 +1128,7 @@ def test_api_delete_trade(botclient, mocker, fee, markets, is_short):
     stoploss_mock = MagicMock()
     cancel_mock = MagicMock()
     mocker.patch.multiple(
-        EXMS,
-        markets=PropertyMock(return_value=markets),
+        ftbot.exchange,
         cancel_order=cancel_mock,
         cancel_stoploss_order=stoploss_mock,
     )
@@ -1200,6 +1293,11 @@ def test_api_logs(botclient):
                 "winrate": 0.0,
                 "expectancy": -0.0033695635,
                 "expectancy_ratio": -1.0,
+                "cagr": -0.0024567404889381805,
+                "calmar": -1910.497317469542,
+                "sharpe": -58.138247358830355,
+                "sortino": -58.138247358830355,
+                "sqn": -1.5215,
                 "trading_volume": 75.945,
             },
         ),
@@ -1232,6 +1330,11 @@ def test_api_logs(botclient):
                 "winrate": 1.0,
                 "expectancy": 0.0003695635,
                 "expectancy_ratio": 100,
+                "cagr": 0.0002698167695580622,
+                "calmar": -100.0,
+                "sharpe": 65.81269184917424,
+                "sortino": -100.0,
+                "sqn": 1.7224,
                 "trading_volume": 75.945,
             },
         ),
@@ -1264,6 +1367,11 @@ def test_api_logs(botclient):
                 "winrate": 0.5,
                 "expectancy": -0.0027145635000000003,
                 "expectancy_ratio": -0.48612137582114445,
+                "cagr": -0.0019796559404918757,
+                "calmar": -1857.4671689202785,
+                "sharpe": -36.14602907243071,
+                "sortino": -100.0,
+                "sqn": -0.946,
                 "trading_volume": 75.945,
             },
         ),
@@ -1327,6 +1435,11 @@ def test_api_profit(botclient, mocker, ticker, fee, markets, is_short, expected)
         "winrate": expected["winrate"],
         "expectancy": expected["expectancy"],
         "expectancy_ratio": expected["expectancy_ratio"],
+        "sharpe": expected["sharpe"],
+        "sortino": expected["sortino"],
+        "sqn": expected["sqn"],
+        "calmar": expected["calmar"],
+        "cagr": expected["cagr"],
         "max_drawdown": ANY,
         "max_drawdown_abs": ANY,
         "max_drawdown_start": ANY,
@@ -1409,6 +1522,79 @@ def test_api_stats(botclient, mocker, ticker, fee, markets, is_short):
     assert "wins" in rc.json()["durations"]
     assert "losses" in rc.json()["durations"]
     assert "draws" in rc.json()["durations"]
+
+
+@pytest.mark.parametrize("is_short", [True, False])
+def test_api_historic_balance(botclient, mocker, ticker, fee, markets, is_short):
+    ftbot, client = botclient
+    patch_get_signal(ftbot, enter_long=not is_short, enter_short=is_short)
+    mocker.patch.multiple(
+        EXMS,
+        get_balances=MagicMock(return_value=ticker),
+        fetch_ticker=ticker,
+        get_fee=fee,
+        markets=PropertyMock(return_value=markets),
+    )
+
+    rc = client_get(client, f"{BASE_URI}/historic_balance")
+    assert_response(rc, 200)
+    resp = rc.json()
+    assert "columns" in resp
+    assert "data" in resp
+    assert "length" in resp
+    assert "capture_start_ts" in resp
+    assert resp["length"] == 0
+
+    ftbot.wallets.record_wallet_state()
+
+    rc = client_get(client, f"{BASE_URI}/historic_balance")
+    assert_response(rc, 200)
+    resp1 = rc.json()
+    assert "columns" in resp1
+    assert "data" in resp1
+    assert "length" in resp1
+    assert "capture_start_ts" in resp1
+    assert resp1["length"] == 1
+    assert "__date_ts" in resp1["columns"]
+    assert "total_quote" in resp1["columns"]
+
+
+def test_api_historic_balance_int_bot_managed(botclient, mocker):
+    """
+    read_sql may return the wallet_history `bot_managed` column as an
+    integer (e.g. MySQL/MariaDB TINYINT)
+    """
+    _, client = botclient
+
+    # Single row: with an int64 `bot_managed`
+    one_row = pd.DataFrame(
+        {
+            "timestamp": pd.to_datetime(["2024-01-01"]),
+            "total_quote": [100.0],
+            "bot_managed": [1],
+        }
+    ).astype({"bot_managed": "int64"})
+    mocker.patch("freqtrade.rpc.rpc.read_sql", return_value=one_row)
+    rc = client_get(client, f"{BASE_URI}/historic_balance")
+    assert_response(rc, 200)
+    assert rc.json()["length"] == 1
+    assert rc.json()["data"][0][0] == "2024-01-01T00:00:00"
+    assert rc.json()["data"][0][2] == 100.0
+
+    # Mixed rows: the non-bot-managed row (bot_managed=0) must be excluded.
+    two_rows = pd.DataFrame(
+        {
+            "timestamp": pd.to_datetime(["2024-01-01", "2024-01-02"]),
+            "total_quote": [100.0, 200.0],
+            "bot_managed": [0, 1],
+        }
+    ).astype({"bot_managed": "int64"})
+    mocker.patch("freqtrade.rpc.rpc.read_sql", return_value=two_rows)
+    rc = client_get(client, f"{BASE_URI}/historic_balance")
+    assert_response(rc, 200)
+    assert rc.json()["length"] == 1
+    assert rc.json()["data"][0][0] == "2024-01-02T00:00:00"
+    assert rc.json()["data"][0][2] == 200.0
 
 
 def test_api_performance(botclient, fee):
@@ -1504,7 +1690,8 @@ def test_api_mix_tag(botclient, fee):
     resp = response[0]
     assert resp["mix_tag"] == "TEST1 sell_signal"
     assert resp["count"] == 1
-    assert resp["profit_pct"] == 0.5
+    assert resp["profit_pct"] == 0.0
+    assert pytest.approx(resp["profit_ratio"]) == 0.000038609756
 
 
 @pytest.mark.parametrize(
@@ -1853,7 +2040,33 @@ def test_api_forceexit(botclient, mocker, ticker, fee, markets):
     Trade.rollback()
 
     trade = Trade.get_trades([Trade.id == 5]).first()
+    last_order = trade.orders[-1]
+
+    assert last_order.side == "sell"
+    assert last_order.status == "closed"
+    assert last_order.order_type == "market"
+    assert last_order.amount == 23
     assert pytest.approx(trade.amount) == 100
+    assert trade.is_open is True
+
+    # Test with explicit price
+    rc = client_post(
+        client,
+        f"{BASE_URI}/forceexit",
+        data={"tradeid": "5", "ordertype": "limit", "amount": 25, "price": 0.12345},
+    )
+    assert_response(rc)
+    assert rc.json() == {"result": "Created exit order for trade 5."}
+    Trade.rollback()
+
+    trade = Trade.get_trades([Trade.id == 5]).first()
+    last_order = trade.orders[-1]
+    assert last_order.status == "closed"
+    assert last_order.order_type == "limit"
+    assert pytest.approx(last_order.safe_price) == 0.12345
+    assert pytest.approx(last_order.amount) == 25
+
+    assert pytest.approx(trade.amount) == 75
     assert trade.is_open is True
 
     rc = client_post(client, f"{BASE_URI}/forceexit", data={"tradeid": "5"})
@@ -1886,16 +2099,34 @@ def gen_annotation_params():
         "width": 2,
         "line_style": "dashed",
     }
+    point_annotation = {
+        "type": "point",
+        "x": "2024-01-01 15:30:00",
+        "y": 97000,
+        "color": "",
+        "label": "some label",
+        "size": 10,
+        "shape": "circle",
+    }
 
     line_wrong = deepcopy(line_annotation)
     line_wrong["line_style"] = "dashed2222"
+    point_wrong = deepcopy(point_annotation)
+    point_wrong["shape"] = "circle2222"
+    # annotations / expected
     return [
         ([area_annotation], [area_annotation]),  # Only area
         ([line_annotation], [line_annotation]),  # Only line
-        ([area_annotation, line_annotation], [area_annotation, line_annotation]),  # Both together
+        ([point_annotation], [point_annotation]),  # Only point
+        ([area_annotation, line_annotation], [area_annotation, line_annotation]),  # mark and line
+        (
+            [area_annotation, line_annotation, point_annotation],
+            [area_annotation, line_annotation, point_annotation],
+        ),  # all together
         ([], []),  # Empty
         ([line_wrong], []),  # Invalid line
         ([area_annotation, line_wrong], [area_annotation]),  # Invalid line
+        ([point_wrong], []),  # Invalid point
     ]
 
 
@@ -2333,6 +2564,82 @@ def test_api_pair_history(botclient, tmp_path, mocker):
         assert_response(rc, 502)
         assert rc.json()["detail"] == ("No data for UNITTEST/BTC, 5m in 20200111-20200112 found.")
 
+        # Data available, but fully consumed by startup_candle_count trimming.
+        # The requested timerange sits at the very start of the available data, so no
+        # startup candles can be loaded ahead of it and trimming removes everything.
+        trim_timerange = "1515560100-1515562200"
+        if call == "get":
+            rc = client_get(
+                client,
+                f"{BASE_URI}/pair_history?pair=UNITTEST%2FBTC&timeframe={timeframe}"
+                f"&timerange={trim_timerange}&strategy={CURRENT_TEST_STRATEGY}",
+            )
+        else:
+            rc = client_post(
+                client,
+                f"{BASE_URI}/pair_history",
+                data={
+                    "pair": "UNITTEST/BTC",
+                    "timeframe": timeframe,
+                    "timerange": trim_timerange,
+                    "strategy": CURRENT_TEST_STRATEGY,
+                    "columns": ["rsi", "fastd", "fastk"],
+                },
+            )
+        assert_response(rc, 502)
+        assert rc.json()["detail"] == (
+            f"After trimming by startup_candle_count, no data for UNITTEST/BTC, 5m "
+            f"in {trim_timerange} left."
+        )
+        lfm.reset_mock()
+
+    observed_param_values = []
+    original_set_param = HyperStrategyMixin._ft_set_param
+
+    def ft_set_param_spy(self, params, param_values, space, hyperopt=False):
+        # Custom spy for simplicity
+        observed_param_values.append((space, dict(param_values)))
+        return original_set_param(self, params, param_values, space, hyperopt)
+
+    mocker.patch.object(HyperStrategyMixin, "_ft_set_param", new=ft_set_param_spy)
+
+    rc = client_post(
+        client,
+        f"{BASE_URI}/pair_history",
+        data={
+            "pair": "UNITTEST/BTC",
+            "timeframe": timeframe,
+            "timerange": "20180111-20180112",
+            "strategy": CURRENT_TEST_STRATEGY,
+            "strategy_params": [
+                {"name": "buy_rsi", "space": "buy", "param_type": "IntParameter", "value": 21},
+            ],
+        },
+    )
+    assert_response(rc, 200)
+    assert any(
+        space == "buy" and param_values.get("buy_rsi") == 21
+        for space, param_values in observed_param_values
+    )
+
+    # Invalid overrides are rejected, not silently skipped
+    rc = client_post(
+        client,
+        f"{BASE_URI}/pair_history",
+        data={
+            "pair": "UNITTEST/BTC",
+            "timeframe": timeframe,
+            "timerange": "20180111-20180112",
+            "strategy": CURRENT_TEST_STRATEGY,
+            "strategy_params": [
+                # buy_plusdi is a RealParameter
+                {"name": "buy_plusdi", "space": "buy", "param_type": "IntParameter", "value": 99},
+            ],
+        },
+    )
+    assert_response(rc, 400)
+    assert "Invalid strategy parameter override: 'buy_plusdi'" in rc.json()["detail"]
+
     # No strategy
     rc = client_post(
         client,
@@ -2354,6 +2661,31 @@ def test_api_pair_history(botclient, tmp_path, mocker):
     # Result without strategy won't have enter_long assigned.
     assert "enter_long" not in result["columns"]
     assert result["columns"] == ["date", "open", "high", "low", "close", "volume", "__date_ts"]
+
+    # Disallow base64 strategies
+    base64_dummy = "xx:cHJpbnQoImhlbGxvIHdvcmxkIik="
+    rc = client_post(
+        client,
+        f"{BASE_URI}/pair_history",
+        data={
+            "pair": "UNITTEST/BTC",
+            "timeframe": timeframe,
+            "timerange": "20180111-20180112",
+            "strategy": base64_dummy,
+            "columns": ["rsi", "fastd", "fastk"],
+        },
+    )
+    assert_response(rc, 422)
+    assert rc.json()["detail"][0]["msg"] == "base64 encoded strategies are not allowed."
+
+    # Disallow base64 strategies
+    rc = client_get(
+        client,
+        f"{BASE_URI}/pair_history?pair=UNITTEST%2FBTC&timeframe={timeframe}"
+        f"&timerange=20200111-20200112&strategy={base64_dummy}",
+    )
+    assert_response(rc, 422)
+    assert rc.json()["detail"][0]["msg"] == "base64 encoded strategies are not allowed."
 
 
 def test_api_pair_history_live_mode(botclient, tmp_path, mocker):
@@ -2414,6 +2746,42 @@ def test_api_pair_history_live_mode(botclient, tmp_path, mocker):
     assert "date" in result["columns"]
     assert gho.call_count == 1
 
+    # Strategy with informative pairs - informative data is downloaded, too.
+    gho.reset_mock()
+    gho.side_effect = lambda pair, timeframe, **kwargs: generate_test_data(
+        timeframe, 200, "2024-01-01 00:00:00+00:00"
+    )
+    load_mock = mocker.patch("freqtrade.data.dataprovider.load_pair_history")
+    rc = client_post(
+        client,
+        f"{BASE_URI}/pair_history",
+        data={
+            "pair": "XRP/BTC",
+            "timeframe": "5m",
+            "timerange": "20240101-",
+            "strategy": "InformativeDecoratorTest",
+            "live_mode": True,
+        },
+    )
+
+    assert_response(rc, 200)
+    result = rc.json()
+    assert result["length"] == 200 - 20
+    assert "rsi_1h" in result["columns"]
+    assert "neo_btc_rsi_1h" in result["columns"]
+    assert "eth_btc_rsi_1h" in result["columns"]
+    # Informative pairs are downloaded from the exchange - not loaded from disk.
+    assert load_mock.call_count == 0
+    downloaded = {(c.kwargs["pair"], c.kwargs["timeframe"]) for c in gho.call_args_list}
+    assert ("XRP/BTC", "1h") in downloaded
+    assert ("NEO/BTC", "1h") in downloaded
+    assert ("ETH/BTC", "1h") in downloaded
+    # Startup candles are subtracted from the informative start date.
+    inf_call = next(c for c in gho.call_args_list if c.kwargs["timeframe"] == "1h")
+    assert inf_call.kwargs["since_ms"] == dt_ts(
+        datetime(2024, 1, 1, tzinfo=UTC) - timedelta(hours=20)
+    )
+
 
 def test_api_plot_config(botclient, mocker, tmp_path):
     ftbot, client = botclient
@@ -2463,6 +2831,7 @@ def test_api_plot_config(botclient, mocker, tmp_path):
 def test_api_strategies(botclient, tmp_path):
     ftbot, client = botclient
     ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
 
     rc = client_get(client, f"{BASE_URI}/strategies")
 
@@ -2472,6 +2841,7 @@ def test_api_strategies(botclient, tmp_path):
         "strategies": [
             "HyperoptableStrategy",
             "HyperoptableStrategyV2",
+            "InformativeDecoratorCacheTest",
             "InformativeDecoratorTest",
             "StrategyTestV2",
             "StrategyTestV3",
@@ -2488,23 +2858,58 @@ def test_api_strategies(botclient, tmp_path):
 
 
 def test_api_strategy(botclient, tmp_path, mocker):
-    _ftbot, client = botclient
-    _ftbot.config["user_data_dir"] = tmp_path
+    ftbot, client = botclient
+    ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
 
     rc = client_get(client, f"{BASE_URI}/strategy/{CURRENT_TEST_STRATEGY}")
 
     assert_response(rc)
-    assert rc.json()["strategy"] == CURRENT_TEST_STRATEGY
+    response = rc.json()
+    assert response["strategy"] == CURRENT_TEST_STRATEGY
 
-    data = (Path(__file__).parents[1] / "strategy/strats/strategy_test_v3.py").read_text()
-    assert rc.json()["code"] == data
+    data = (Path(__file__).parents[1] / "strategy/strats/strategy_test_v3.py").read_text(
+        encoding="utf-8"
+    )
+    assert response["code"] == data
+    assert "params" in response
+    assert isinstance(response["params"], list)
+    assert len(response["params"]) >= 6
+    buy_rsi = next(p for p in response["params"] if p["name"] == "buy_rsi")
+    assert buy_rsi == {
+        "param_type": "IntParameter",
+        "name": "buy_rsi",
+        "space": "buy",
+        "load": True,
+        "optimize": True,
+        "value": 35,  # Parameter from buy_params
+        "low": 0,
+        "high": 50,
+    }
+
+    rc = client_get(client, f"{BASE_URI}/strategy/HyperoptableStrategy")
+    assert_response(rc)
+    response2 = rc.json()
+    assert len(response2["params"]) >= 8
+    param_exitaaa = next(p for p in response2["params"] if p["name"] == "exitaaa")
+    assert param_exitaaa == {
+        "param_type": "IntParameter",
+        "name": "exitaaa",
+        "space": "exitaspace",
+        "load": True,
+        "optimize": True,
+        "value": 5,
+        "low": 0,
+        "high": 10,
+    }
 
     rc = client_get(client, f"{BASE_URI}/strategy/NoStrat")
     assert_response(rc, 404)
 
     # Disallow base64 strategies
     rc = client_get(client, f"{BASE_URI}/strategy/xx:cHJpbnQoImhlbGxvIHdvcmxkIik=")
-    assert_response(rc, 500)
+    assert_response(rc, 422)
+    assert rc.json()["detail"][0]["msg"] == "base64 encoded strategies are not allowed."
     mocker.patch(
         "freqtrade.resolvers.strategy_resolver.StrategyResolver._load_strategy",
         side_effect=Exception("Test"),
@@ -2514,8 +2919,43 @@ def test_api_strategy(botclient, tmp_path, mocker):
     assert_response(rc, 502)
 
 
+def test_api_strategy_trade_mode(botclient, tmp_path, mocker):
+    ftbot, client = botclient
+    ftbot.config["user_data_dir"] = tmp_path
+
+    rc = client_get(client, f"{BASE_URI}/strategy/{CURRENT_TEST_STRATEGY}")
+
+    assert_response(rc)
+    response = rc.json()
+    assert response["strategy"] == CURRENT_TEST_STRATEGY
+
+    data = (Path(__file__).parents[1] / "strategy/strats/strategy_test_v3.py").read_text(
+        encoding="utf-8"
+    )
+    assert response["code"] == data
+    assert "params" in response
+    assert isinstance(response["params"], list)
+    assert len(response["params"]) >= 6
+    buy_rsi = next(p for p in response["params"] if p["name"] == "buy_rsi")
+    assert buy_rsi == {
+        "param_type": "IntParameter",
+        "name": "buy_rsi",
+        "space": "buy",
+        "load": True,
+        "optimize": True,
+        "value": 35,  # Parameter from buy_params
+        "low": 0,
+        "high": 50,
+    }
+
+    rc = client_get(client, f"{BASE_URI}/strategy/HyperoptableStrategy")
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "Only the currently active strategy is available in trade mode"
+
+
 def test_api_exchanges(botclient):
     _ftbot, client = botclient
+    _ftbot.config["runmode"] = RunMode.WEBSERVER
 
     rc = client_get(client, f"{BASE_URI}/exchanges")
     assert_response(rc)
@@ -2529,6 +2969,7 @@ def test_api_exchanges(botclient):
         "valid": True,
         "supported": True,
         "comment": "",
+        "comment_futures": ANY,
         "dex": False,
         "is_alias": False,
         "alias_for": None,
@@ -2546,18 +2987,20 @@ def test_api_exchanges(botclient):
         "supported": False,
         "dex": False,
         "comment": "",
+        "comment_futures": ANY,
         "is_alias": False,
         "alias_for": None,
         "trade_modes": [{"trading_mode": "spot", "margin_mode": ""}],
     }
-    waves = next(x for x in response["exchanges"] if x["classname"] == "wavesexchange")
+    waves = next(x for x in response["exchanges"] if x["classname"] == "aster")
     assert waves == {
-        "classname": "wavesexchange",
-        "name": "Waves.Exchange",
+        "classname": "aster",
+        "name": "Aster",
         "valid": True,
         "supported": False,
         "dex": True,
         "comment": ANY,
+        "comment_futures": ANY,
         "is_alias": False,
         "alias_for": None,
         "trade_modes": [{"trading_mode": "spot", "margin_mode": ""}],
@@ -2567,6 +3010,7 @@ def test_api_exchanges(botclient):
 def test_list_hyperoptloss(botclient, tmp_path):
     ftbot, client = botclient
     ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
 
     rc = client_get(client, f"{BASE_URI}/hyperoptloss")
     assert_response(rc)
@@ -2583,6 +3027,8 @@ def test_list_hyperoptloss(botclient, tmp_path):
 def test_api_freqaimodels(botclient, tmp_path, mocker):
     ftbot, client = botclient
     ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+
     mocker.patch(
         "freqtrade.resolvers.freqaimodel_resolver.FreqaiModelResolver.search_all_objects",
         return_value=[
@@ -2704,15 +3150,29 @@ def test_api_pairlists_evaluate(botclient, tmp_path, mocker):
     # Get individual job
     rc = client_get(client, f"{BASE_URI}/background/{job_id}")
     assert_response(rc)
-    response = rc.json()
-    assert response["job_id"] == job_id
-    assert response["job_category"] == "pairlist"
+    response_get = rc.json()
+    assert response_get["job_id"] == job_id
+    assert response_get["job_category"] == "pairlist"
 
     rc = client_get(client, f"{BASE_URI}/pairlists/evaluate/{job_id}")
     assert_response(rc)
     response = rc.json()
     assert response["result"]["whitelist"] == ["ETH/BTC", "LTC/BTC", "XRP/BTC", "NEO/BTC"]
     assert response["result"]["length"] == 4
+    assert len(ApiBG.jobs) == 1
+
+    # Test background job deletion
+    rc = client_delete(client, f"{BASE_URI}/background/RandomJob")
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "Job not found."
+
+    rc = client_delete(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc)
+    response_del = rc.json()
+    assert response_del["job_id"] == job_id
+    assert response_del["job_category"] == "pairlist"
+    assert response_del == response_get
+    assert len(ApiBG.jobs) == 0
 
     # Restart with additional filter, reducing the list to 2
     body["pairlists"].append({"method": "OffsetFilter", "number_assets": 2})
@@ -2754,6 +3214,7 @@ def test_api_pairlists_evaluate(botclient, tmp_path, mocker):
 
 def test_list_available_pairs(botclient):
     ftbot, client = botclient
+    ftbot.config["runmode"] = RunMode.WEBSERVER
 
     rc = client_get(client, f"{BASE_URI}/available_pairs")
 
@@ -2790,6 +3251,91 @@ def test_list_available_pairs(botclient):
     assert len(rc.json()["pair_interval"]) == 2
 
 
+def test_api_background_jobs(botclient):
+    ftbot, client = botclient
+    rc = client_get(client, f"{BASE_URI}/background")
+    assert_response(rc, 503)
+
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+
+    rc = client_get(client, f"{BASE_URI}/background")
+    assert_response(rc)
+    response = rc.json()
+    assert isinstance(response, list)
+    assert len(response) == 0
+
+    # Fake a job
+    job_id = "RandomExistingJob"
+    ApiBG.jobs[job_id] = {
+        "category": "pairlist",
+        "status": "running",
+        "is_running": True,
+        "result": None,
+    }
+    rc = client_get(client, f"{BASE_URI}/background")
+    assert_response(rc)
+    response = rc.json()
+    assert isinstance(response, list)
+    assert len(response) == 1
+    assert response[0]["job_id"] == job_id
+
+    rc = client_get(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc)
+    response = rc.json()
+    assert response["job_id"] == job_id
+
+    # Attempt deletion
+    rc = client_delete(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc, 400)
+    assert rc.json()["detail"] == "Job is still running."
+
+    # Attempt deleting a non-existing job
+    rc = client_delete(client, f"{BASE_URI}/background/NonExistingJob")
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "Job not found."
+
+    ApiBG.jobs[job_id]["is_running"] = False
+    rc = client_delete(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc, 200)
+    response = rc.json()
+    assert response["job_id"] == job_id
+    assert len(ApiBG.jobs) == 0
+
+    # Reinsert job for testing
+    ApiBG.jobs.update(
+        {
+            job_id: {
+                "category": "pairlist",
+                "status": "ended",
+                "is_running": False,
+                "result": None,
+            },
+            "randomJob2": {
+                "category": "download_data",
+                "status": "running",
+                "is_running": True,
+                "result": None,
+            },
+            "randomJob3": {
+                "category": "download_data",
+                "status": "failed",
+                "is_running": False,
+                "result": None,
+            },
+        }
+    )
+    assert len(ApiBG.jobs) == 3
+
+    rc = client_delete(client, f"{BASE_URI}/background/clear")
+    assert_response(rc)
+    assert len(ApiBG.jobs) == 1
+    response = rc.json()
+    assert isinstance(response, list)
+    assert len(response) == 1
+    # The not deleted job should still be there
+    assert response[0]["job_id"] == "randomJob2"
+
+
 def test_sysinfo(botclient):
     _ftbot, client = botclient
 
@@ -2798,12 +3344,29 @@ def test_sysinfo(botclient):
     result = rc.json()
     assert "cpu_pct" in result
     assert "ram_pct" in result
+    assert "cpu_load" in result
+    assert "cpu_count" in result
+    assert "cpu_load_avg" in result
+    assert "1m" in result["cpu_load_avg"]
+    assert "5m" in result["cpu_load_avg"]
+    assert "15m" in result["cpu_load_avg"]
+
+    assert isinstance(result["cpu_load"], list)
+    assert isinstance(result["cpu_load"][0], dict)
 
 
 def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
     try:
         ftbot, client = botclient
         mocker.patch(f"{EXMS}.get_fee", fee)
+        observed_param_values = []
+        original_set_param = HyperStrategyMixin._ft_set_param
+
+        def ft_set_param_spy(self, params, param_values, space, hyperopt=False):
+            observed_param_values.append((space, dict(param_values)))
+            return original_set_param(self, params, param_values, space, hyperopt)
+
+        mocker.patch.object(HyperStrategyMixin, "_ft_set_param", new=ft_set_param_spy)
 
         rc = client_get(client, f"{BASE_URI}/backtest")
         # Backtest prevented in default mode
@@ -2843,6 +3406,9 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
             "stake_amount": 100,
             "dry_run_wallet": 1000,
             "enable_protections": False,
+            "strategy_params": [
+                {"name": "buy_rsi", "space": "buy", "param_type": "IntParameter", "value": 22},
+            ],
         }
         rc = client_post(client, f"{BASE_URI}/backtest", data=data)
         assert_response(rc)
@@ -2862,6 +3428,10 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         assert result["status_msg"] == "Backtest ended"
         assert result["progress"] == 1
         assert result["backtest_result"]
+        assert any(
+            space == "buy" and param_values.get("buy_rsi") == 22
+            for space, param_values in observed_param_values
+        )
 
         rc = client_get(client, f"{BASE_URI}/backtest/abort")
         assert_response(rc)
@@ -2871,7 +3441,7 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         assert result["status_msg"] == "Backtest ended"
 
         # Simulate running backtest
-        ApiBG.bgtask_running = True
+        ApiBG.analysis_running = True
         rc = client_get(client, f"{BASE_URI}/backtest/abort")
         assert_response(rc)
         result = rc.json()
@@ -2900,7 +3470,7 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         result = rc.json()
         assert "Bot Background task already running" in result["error"]
 
-        ApiBG.bgtask_running = False
+        ApiBG.analysis_running = False
 
         # Rerun backtest (should get previous result)
         rc = client_post(client, f"{BASE_URI}/backtest", data=data)
@@ -2908,8 +3478,26 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         result = rc.json()
         assert log_has_re("Reusing result of previous backtest.*", caplog)
 
+        # Changed startup_candle_count must recreate the backtesting instance (and reload data)
+        bt_instance = ApiBG.bt["bt"]
+        assert bt_instance.required_startup == 20
+        ftbot.config["startup_candle_count"] = 30
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        assert ApiBG.bt["bt"] is not bt_instance
+        assert ApiBG.bt["bt"].required_startup == 30
+        del ftbot.config["startup_candle_count"]
+
         data["stake_amount"] = 101
 
+        mocker.patch(
+            "freqtrade.optimize.backtesting.Backtesting.backtest_one_strategy",
+            side_effect=ConfigurationError("DeadBeef22"),
+        )
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert log_has("Backtesting encountered a configuration Error: DeadBeef22", caplog)
+
+        data["stake_amount"] = 102
         mocker.patch(
             "freqtrade.optimize.backtesting.Backtesting.backtest_one_strategy",
             side_effect=DependencyException("DeadBeef"),
@@ -2917,6 +3505,31 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         rc = client_post(client, f"{BASE_URI}/backtest", data=data)
         assert log_has("Backtesting caused an error: DeadBeef", caplog)
 
+        rc = client_get(client, f"{BASE_URI}/backtest")
+        assert_response(rc)
+        result = rc.json()
+        assert result["status"] == "error"
+        assert "Backtest failed" in result["status_msg"]
+
+        # Invalid parameter overrides fail the backtest instead of being skipped
+        data["stake_amount"] = 103
+        data["strategy_params"] = [
+            # sell_minusdi has load=False
+            {
+                "name": "sell_minusdi",
+                "space": "sell",
+                "param_type": "DecimalParameter",
+                "value": 0.7,
+            }
+        ]
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        assert log_has(
+            "Backtesting encountered a configuration Error: "
+            "Invalid strategy parameter override: "
+            "'sell_minusdi' is not loaded (load=False).",
+            caplog,
+        )
         rc = client_get(client, f"{BASE_URI}/backtest")
         assert_response(rc)
         result = rc.json()
@@ -2935,7 +3548,48 @@ def test_api_backtesting(botclient, mocker, fee, caplog, tmp_path):
         # Disallow base64 strategies
         data["strategy"] = "xx:cHJpbnQoImhlbGxvIHdvcmxkIik="
         rc = client_post(client, f"{BASE_URI}/backtest", data=data)
-        assert_response(rc, 500)
+        assert_response(rc, 422)
+    finally:
+        Backtesting.cleanup()
+
+
+def test_api_backtesting_config_per_strategy(botclient, mocker, fee, tmp_path):
+    # A later request reusing the backtesting instance must not alter prior results' config
+    try:
+        ftbot, client = botclient
+        mocker.patch(f"{EXMS}.get_fee", fee)
+        ftbot.config["runmode"] = RunMode.WEBSERVER
+        ftbot.config["user_data_dir"] = tmp_path
+        data = {
+            "strategy": CURRENT_TEST_STRATEGY,
+            "timeframe": "5m",
+            "timerange": "20180110-20180111",
+            "enable_protections": False,
+            "backtest_cache": "none",
+        }
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        bt_instance = ApiBG.bt["bt"]
+
+        ftbot.config["stoploss"] = -0.5
+        ftbot.config["minimal_roi"] = {"0": 0.1}
+        data["strategy"] = "StrategyTestV3CustomEntryPrice"
+        rc = client_post(client, f"{BASE_URI}/backtest", data=data)
+        assert_response(rc)
+        assert ApiBG.bt["bt"] is bt_instance
+        # Config of the retained instance must not contain leftovers from the first request
+        assert bt_instance.config["minimal_roi"] == {"0": 0.1}
+        assert bt_instance.config["dry_run"] is True
+
+        result = client_get(client, f"{BASE_URI}/backtest").json()["backtest_result"]
+        first = result["strategy"][CURRENT_TEST_STRATEGY]
+        assert first["stoploss"] == -0.10
+        assert first["minimal_roi"] == {"40": 0.0, "30": 0.01, "20": 0.02, "0": 0.04}
+        second = result["strategy"]["StrategyTestV3CustomEntryPrice"]
+        assert second["stoploss"] == -0.5
+        assert second["minimal_roi"] == {"0": 0.1}
+        # Reset backtesting to avoid leakage into other tests
+        assert_response(client_delete(client, f"{BASE_URI}/backtest"))
     finally:
         Backtesting.cleanup()
 
@@ -3097,7 +3751,7 @@ def test_api_patch_backtest_history_entry(botclient, tmp_path: Path):
     assert fileres[CURRENT_TEST_STRATEGY]["notes"] == "FooBar"
 
 
-def test_api_patch_backtest_market_change(botclient, tmp_path: Path):
+def test_api_backtest_market_change(botclient, tmp_path: Path):
     ftbot, client = botclient
 
     # Create a temporary directory and file
@@ -3132,6 +3786,55 @@ def test_api_patch_backtest_market_change(botclient, tmp_path: Path):
     assert result["data"] == [
         ["2018-01-01T00:00:00Z", 2, 2555, 0.0, 1514764800000],
         ["2018-01-01T00:05:00Z", 4, 2556, 0.022, 1514765100000],
+    ]
+
+
+def test_api_backtest_wallets(botclient, tmp_path: Path):
+    ftbot, client = botclient
+
+    # Create a temporary directory and file
+    bt_results_base = tmp_path / "backtest_results"
+    bt_results_base.mkdir()
+    zip_file = bt_results_base / "backtest_15.zip"
+    with ZipFile(zip_file, "w") as zipf:
+        wallet_df = pd.DataFrame(
+            {
+                "date": [
+                    "2018-01-01T00:00:00Z",
+                    "2018-01-01T00:00:00Z",
+                    "2018-01-01T00:05:00Z",
+                    "2018-01-01T00:05:00Z",
+                ],
+                "currency": ["ETH", "BTC", "ETH", "BTC"],
+                "rate": [2000, 60_000, 2001, 60_001],
+                "balance": [0.5, 0.25, 0.5, 0.25],
+            }
+        )
+        wallet_df["date"] = pd.to_datetime(wallet_df["date"])
+        wallet_buf = BytesIO()
+        wallet_df.reset_index().to_feather(wallet_buf, compression_level=9, compression="lz4")
+        wallet_buf.seek(0)
+        zipf.writestr("backtest_15_SampleStrategy_wallet.feather", wallet_buf.read())
+
+    # Wrong basedirectory
+    rc = client_get(client, f"{BASE_URI}/backtest/history/randomFile.json/SampleStrategy/wallet")
+    assert_response(rc, 503)
+
+    ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+
+    # Nonexisting file - fails "is_file_in_dir" check
+    rc = client_get(client, f"{BASE_URI}/backtest/history/randomFile.json/SampleStrategy/wallet")
+    assert_response(rc, 400)
+
+    rc = client_get(client, f"{BASE_URI}/backtest/history/backtest_15/SampleStrategy/wallet")
+    assert_response(rc, 200)
+    result = rc.json()
+    assert result["length"] == 2
+    assert result["columns"] == ["date", "__date_ts", "total_quote"]
+    assert result["data"] == [
+        ["2018-01-01T00:00:00Z", 1514764800000, 16000.0],
+        ["2018-01-01T00:05:00Z", 1514765100000, 16000.75],
     ]
 
 
@@ -3199,7 +3902,94 @@ def test_api_ws_requests(botclient, caplog):
     assert response["type"] == "analyzed_df"
 
 
+@pytest.mark.parametrize(
+    "subscriptions,expected_len",
+    [
+        (["analyzed_df"], 1),
+        (["full_analyzed_df"], 50),
+        (["analyzed_df", "full_analyzed_df"], 50),
+        (["whitelist"], None),
+    ],
+)
+def test_channel_broadcaster_full_analyzed_df(subscriptions, expected_len):
+    full_df = generate_test_data("5m", 50)
+    key = ("ETH/BTC", "5m", CandleType.SPOT)
+    la = datetime.now(UTC)
+    rpc = MagicMock()
+    rpc._ws_request_analyzed_df.side_effect = lambda limit, pair: iter(
+        [{"key": key, "df": full_df, "la": la}]
+    )
+
+    channel = WebSocketChannel(MagicMock())
+    channel.set_subscriptions(subscriptions)
+    channel.send = AsyncMock()
+
+    async def stream():
+        yield (
+            {"type": "analyzed_df", "data": {"key": key, "df": full_df.tail(1), "la": la}},
+            (time.time()),
+        )
+
+    asyncio.run(channel_broadcaster(channel, stream(), rpc))
+
+    if expected_len is None:
+        assert channel.send.call_count == 0
+        return
+    assert channel.send.call_count == 1
+    sent = channel.send.call_args[0][0]
+    assert sent["type"] == "analyzed_df"
+    assert len(sent["data"]["df"]) == expected_len
+    if "full_analyzed_df" in subscriptions:
+        rpc._ws_request_analyzed_df.assert_called_once_with(1500, "ETH/BTC")
+    else:
+        assert rpc._ws_request_analyzed_df.call_count == 0
+
+
+def test_channel_broadcaster_full_analyzed_df_error(caplog):
+    df = generate_test_data("5m", 50).tail(1)
+    message = {
+        "type": "analyzed_df",
+        "data": {"key": ("ETH/BTC", "5m", CandleType.SPOT), "df": df, "la": datetime.now(UTC)},
+    }
+    rpc = MagicMock()
+    rpc._ws_request_analyzed_df.side_effect = ValueError("boom")
+
+    channel = WebSocketChannel(MagicMock())
+    channel.set_subscriptions(["full_analyzed_df"])
+    channel.send = AsyncMock()
+
+    async def stream():
+        yield message, time.time()
+        yield message, time.time()
+
+    asyncio.run(channel_broadcaster(channel, stream(), rpc))
+
+    # Falls back to the incremental message and keeps broadcasting
+    assert channel.send.call_count == 2
+    assert channel.send.call_args[0][0] is message
+    assert log_has_re(r"Error building full analyzed dataframe for .*", caplog)
+
+
+def test_channel_reader_handles_freqtrade_exception(botclient):
+    _ftbot, client = botclient
+    ws_url = f"/api/v1/message/ws?token={_TEST_WS_TOKEN}"
+
+    # Test with wrong request -> wrong_type is not a valid type
+    with client.websocket_connect(ws_url) as ws:
+        ws.send_json({"type": "wrong_type", "data": ["test"]})
+        response = ws.receive_json()
+
+        assert response["data"] == "Invalid request type: wrong_type"
+
+
 def test_api_ws_send_msg(default_conf, mocker, caplog):
+
+    def wait_for_waiter(waiter, timeout: float = 0.5):
+        for _ in range(int(timeout / 0.01)):
+            if waiter.done():
+                return
+            time.sleep(0.01)
+
     try:
         caplog.set_level(logging.DEBUG)
 
@@ -3227,11 +4017,16 @@ def test_api_ws_send_msg(default_conf, mocker, caplog):
             test_message = {"type": "status", "data": "test"}
             first_waiter = apiserver._message_stream._waiter
             apiserver.send_msg(test_message)
+            # Publishing from a foreign thread is handed over to the server's event loop
+            wait_for_waiter(first_waiter)
             assert first_waiter.result()[0] == test_message
 
             second_waiter = apiserver._message_stream._waiter
-            apiserver.send_msg(test_message)
             assert first_waiter != second_waiter
+            test_message2 = {"type": "status", "data": "test2"}
+            apiserver.send_msg(test_message2)
+            wait_for_waiter(second_waiter)
+            assert second_waiter.result()[0] == test_message2
 
     finally:
         ApiServer.shutdown()
@@ -3251,6 +4046,7 @@ def test_api_download_data(botclient, mocker, tmp_path):
     body = {
         "pairs": ["ETH/BTC", "XRP/BTC"],
         "timeframes": ["5m"],
+        "candle_types": ["spot"],
     }
 
     # Fail, already running
@@ -3309,6 +4105,157 @@ def test_api_download_data(botclient, mocker, tmp_path):
     assert response["error"] == "Download error"
 
 
+def test_api_lookahead_analysis(botclient, mocker, tmp_path):
+    from types import SimpleNamespace
+
+    ftbot, client = botclient
+
+    body = {
+        "strategy": CURRENT_TEST_STRATEGY,
+        "timerange": "20180110-20180112",
+        "minimum_trade_amount": 10,
+        "targeted_trade_amount": 20,
+    }
+
+    # Fail - not in webserver mode
+    rc = client_post(client, f"{BASE_URI}/lookahead_analysis", data=body)
+    assert_response(rc, 503)
+    assert rc.json()["detail"] == "Bot is not in the correct state."
+
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+    ftbot.config["user_data_dir"] = tmp_path
+
+    # Fail, already running
+    ApiBG.analysis_running = True
+    rc = client_post(client, f"{BASE_URI}/lookahead_analysis", data=body)
+    assert_response(rc, 400)
+    assert rc.json()["detail"] == "Analysis is already running."
+    ApiBG.analysis_running = False
+
+    fake_instance = SimpleNamespace(
+        strategy_obj={"name": CURRENT_TEST_STRATEGY},
+        current_analysis=SimpleNamespace(
+            has_bias=True,
+            total_signals=25,
+            false_entry_signals=2,
+            false_exit_signals=1,
+            false_indicators=["rsi", "ema"],
+        ),
+    )
+    mocker.patch(
+        "freqtrade.optimize.analysis.lookahead_helpers."
+        "LookaheadAnalysisSubFunctions.initialize_single_lookahead_analysis",
+        return_value=fake_instance,
+    )
+
+    rc = client_post(client, f"{BASE_URI}/lookahead_analysis", data=body)
+    assert_response(rc)
+    assert rc.json()["status"] == "Lookahead analysis started in background."
+    job_id = rc.json()["job_id"]
+
+    # Job finished immediately (BackgroundTask runs synchronously in TestClient)
+    rc = client_get(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc)
+    assert rc.json()["job_category"] == "lookahead_analysis"
+    assert rc.json()["status"] == "success"
+
+    rc = client_get(client, f"{BASE_URI}/lookahead_analysis/{job_id}")
+    assert_response(rc)
+    response = rc.json()
+    assert response["status"] == "ended"
+    assert response["running"] is False
+    assert response["result"]["strategy"] == CURRENT_TEST_STRATEGY
+    assert response["result"]["has_bias"] is True
+    assert response["result"]["total_signals"] == 25
+    assert response["result"]["biased_entry_signals"] == 2
+    assert response["result"]["biased_exit_signals"] == 1
+    assert response["result"]["biased_indicators"] == ["rsi", "ema"]
+
+    # Unknown job
+    rc = client_get(client, f"{BASE_URI}/lookahead_analysis/RandomJob")
+    assert_response(rc, 404)
+
+    # Error case
+    ApiBG.analysis_running = False
+    mocker.patch(
+        "freqtrade.optimize.analysis.lookahead_helpers."
+        "LookaheadAnalysisSubFunctions.initialize_single_lookahead_analysis",
+        side_effect=OperationalException("Analysis error"),
+    )
+    rc = client_post(client, f"{BASE_URI}/lookahead_analysis", data=body)
+    assert_response(rc)
+    job_id = rc.json()["job_id"]
+    rc = client_get(client, f"{BASE_URI}/lookahead_analysis/{job_id}")
+    assert_response(rc)
+    assert rc.json()["status"] == "error"
+    assert "Analysis error" in rc.json()["status_msg"]
+
+    rc = client_get(client, f"{BASE_URI}/recursive_analysis/NonExistingJob")
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "Job not found."
+
+
+def test_api_recursive_analysis(botclient, mocker, tmp_path):
+    from types import SimpleNamespace
+
+    ftbot, client = botclient
+
+    body = {
+        "strategy": CURRENT_TEST_STRATEGY,
+        "timerange": "20180110-20180112",
+    }
+
+    # Fail - not in webserver mode
+    rc = client_post(client, f"{BASE_URI}/recursive_analysis", data=body)
+    assert_response(rc, 503)
+    assert rc.json()["detail"] == "Bot is not in the correct state."
+
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+    ftbot.config["user_data_dir"] = tmp_path
+
+    # Fail, already running
+    ApiBG.analysis_running = True
+    rc = client_post(client, f"{BASE_URI}/recursive_analysis", data=body)
+    assert_response(rc, 400)
+    assert rc.json()["detail"] == "Analysis is already running."
+    ApiBG.analysis_running = False
+
+    fake_instance = SimpleNamespace(
+        strategy_obj={"name": CURRENT_TEST_STRATEGY},
+        _startup_candle=[199, 399],
+        _strat_scc=300,
+        dict_recursive={"rsi": {"199": 0.01234, "399": 0.0}},
+    )
+    mocker.patch(
+        "freqtrade.optimize.analysis.recursive_helpers."
+        "RecursiveAnalysisSubFunctions.initialize_single_recursive_analysis",
+        return_value=fake_instance,
+    )
+
+    rc = client_post(client, f"{BASE_URI}/recursive_analysis", data=body)
+    assert_response(rc)
+    assert rc.json()["status"] == "Recursive analysis started in background."
+    job_id = rc.json()["job_id"]
+
+    rc = client_get(client, f"{BASE_URI}/background/{job_id}")
+    assert_response(rc)
+    assert rc.json()["job_category"] == "recursive_analysis"
+    assert rc.json()["status"] == "success"
+
+    rc = client_get(client, f"{BASE_URI}/recursive_analysis/{job_id}")
+    assert_response(rc)
+    response = rc.json()
+    assert response["status"] == "ended"
+    assert response["result"]["strategy"] == CURRENT_TEST_STRATEGY
+    assert response["result"]["startup_candles"] == [199, 399]
+    assert response["result"]["strategy_scc"] == 300
+    assert response["result"]["results"] == {"rsi": {"199": 0.01234, "399": 0.0}}
+
+    rc = client_get(client, f"{BASE_URI}/recursive_analysis/NonExistingJob")
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "Job not found."
+
+
 def test_api_markets_live(botclient):
     _ftbot, client = botclient
 
@@ -3323,6 +4270,7 @@ def test_api_markets_live(botclient):
         "symbol": "XRP/USDT",
         "spot": True,
         "swap": False,
+        "active": True,
     }
 
     assert "BTC/USDT" in response["markets"]
@@ -3359,3 +4307,180 @@ def test_api_markets_webserver(botclient):
 
     assert "hyperliquid_spot" in ApiBG.exchanges
     assert "binance_spot" in ApiBG.exchanges
+
+
+def test_api_backtest_pair_history(botclient, tmp_path: Path, mocker):
+    ftbot, client = botclient
+    ftbot.config["user_data_dir"] = tmp_path
+    ftbot.config["runmode"] = RunMode.WEBSERVER
+    bt_results_base = tmp_path / "backtest_results"
+    bt_results_base.mkdir()
+    from freqtrade.optimize.optimize_reports import store_backtest_results
+
+    orig_file = Path(__file__).parent.parent / "strategy" / "strats" / "strategy_test_v3.py"
+    # Mark the archived strategy, to tell it apart from the one in the strategy directory.
+    strategy_file = bt_results_base.parent / "strategy_test_v3.py"
+    strategy_file.write_text(
+        orig_file.read_text(encoding="utf-8").replace(
+            'dataframe["adx"] = ta.ADX(dataframe)',
+            'dataframe["adx"] = ta.ADX(dataframe)\n        dataframe["from_zip"] = 1',
+        ),
+        encoding="utf-8",
+    )
+    meta = {
+        "run_id": "testrun",
+        "backtest_start_time": 1515628800,
+        "timeframe": "5m",
+        # 2018-01-11 - 2018-01-12
+        "backtest_start_ts": 1515628800,
+        "backtest_end_ts": 1515715200,
+    }
+    dtappendix = f"2018_01_12_00_00_{len(list(bt_results_base.glob('*.zip'))):02d}"
+    store_backtest_results(
+        {"exportdirectory": bt_results_base, "original_config": {}},
+        {"metadata": {CURRENT_TEST_STRATEGY: meta}, "strategy": {}, "strategy_comparison": []},
+        dtappendix,
+        strategy_files={CURRENT_TEST_STRATEGY: str(strategy_file)},
+        strategy_params={CURRENT_TEST_STRATEGY: {"buy": {"buy_rsi": 21}}},
+    )
+    fn = f"backtest-result-{dtappendix}"
+
+    url = f"{BASE_URI}/backtest/history/{fn}/{CURRENT_TEST_STRATEGY}/pair_history"
+
+    observed_param_values = []
+    original_set_param = HyperStrategyMixin._ft_set_param
+
+    def ft_set_param_spy(self, params, param_values, space, hyperopt=False):
+        observed_param_values.append((space, dict(param_values)))
+        return original_set_param(self, params, param_values, space, hyperopt)
+
+    mocker.patch.object(HyperStrategyMixin, "_ft_set_param", new=ft_set_param_spy)
+
+    rc = client_post(client, url, data={"pair": "UNITTEST/BTC", "columns": ["rsi", "buy_rsi"]})
+    assert_response(rc, 200)
+    result = rc.json()
+    assert result["strategy"] == CURRENT_TEST_STRATEGY
+    # Timeframe and timerange default to the ones the backtest ran with
+    assert result["timeframe"] == "5m"
+    assert result["length"] == 289
+    # The strategy stored in the zip is used, not the one in the strategy directory
+    assert "from_zip" in result["all_columns"]
+    # Parameters stored in the zip are used, too
+    assert any(
+        space == "buy" and param_values.get("buy_rsi") == 21
+        for space, param_values in observed_param_values
+    )
+
+    # Explicit timerange overrides the backtest timerange
+    rc = client_post(
+        client, url, data={"pair": "UNITTEST/BTC", "timerange": "20180111-20180111T1200"}
+    )
+    assert_response(rc, 200)
+    assert rc.json()["length"] == 145
+
+    # Nonexistent file - fails "is_file_in_dir" check
+    rc = client_post(
+        client,
+        f"{BASE_URI}/backtest/history/randomFile/{CURRENT_TEST_STRATEGY}/pair_history",
+        data={"pair": "UNITTEST/BTC"},
+    )
+    assert_response(rc, 404)
+    assert rc.json()["detail"] == "File not found."
+
+    # Strategy not part of this backtest
+    rc = client_post(
+        client,
+        f"{BASE_URI}/backtest/history/{fn}/OtherStrategy/pair_history",
+        data={"pair": "UNITTEST/BTC"},
+    )
+    assert_response(rc, 404)
+    assert "OtherStrategy not found" in rc.json()["detail"]
+
+    # Invalid timerange is a client error
+    rc = client_post(client, url, data={"pair": "UNITTEST/BTC", "timerange": "2018-01-11"})
+    assert_response(rc, 400)
+
+    # Result without an archived strategy cannot be replayed
+    dtappendix = f"2018_01_12_00_00_{len(list(bt_results_base.glob('*.zip'))):02d}"
+    store_backtest_results(
+        {"exportdirectory": bt_results_base, "original_config": {}},
+        {"metadata": {CURRENT_TEST_STRATEGY: meta}, "strategy": {}, "strategy_comparison": []},
+        dtappendix,
+    )
+    rc = client_post(
+        client,
+        f"{BASE_URI}/backtest/history/backtest-result-{dtappendix}/{CURRENT_TEST_STRATEGY}"
+        "/pair_history",
+        data={"pair": "UNITTEST/BTC"},
+    )
+    assert_response(rc, 422)
+    assert "cannot be replayed" in rc.json()["detail"]
+
+
+_STRATEGY_VALIDATOR = get_args(StrategyName)[1]
+
+
+def _iter_api_routes(routes):
+    """Walk the route tree - included routers are wrapped, so recurse into them."""
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+        else:
+            yield from _iter_api_routes(
+                getattr(route, "routes", None)
+                or getattr(getattr(route, "original_router", None), "routes", [])
+            )
+
+
+def _iter_dependants(dependant):
+    """An endpoint's own parameters, plus those of every sub-dependency."""
+    yield dependant
+    for sub in dependant.dependencies:
+        yield from _iter_dependants(sub)
+
+
+def _uses_strategy_name(annotation) -> bool:
+    """Whether `annotation` carries the StrategyName validator - also inside `| None`."""
+    if annotation is _STRATEGY_VALIDATOR:
+        return True
+    return any(_uses_strategy_name(arg) for arg in get_args(annotation))
+
+
+def _untyped_strategy(name, annotation, metadata=(), seen=frozenset()) -> bool:
+    """Whether this parameter - or a payload model nested in it - takes a plain strategy."""
+    if name == "strategy":
+        # pydantic keeps the validator in `metadata` for a required field,
+        # but inside the annotation itself for an optional one.
+        return not (_uses_strategy_name(annotation) or _STRATEGY_VALIDATOR in metadata)
+    if (fields := getattr(annotation, "model_fields", None)) and annotation not in seen:
+        seen = seen | {annotation}
+        return any(_untyped_strategy(n, f.annotation, f.metadata, seen) for n, f in fields.items())
+    return any(_untyped_strategy(name, arg, (), seen) for arg in get_args(annotation))
+
+
+def test_api_strategy_name_typed(botclient):
+    """
+    Every strategy name the API accepts must be a StrategyName, never a plain str - a
+    plain one lets a caller smuggle in a base64 encoded strategy. Covers path, query,
+    header, cookie and body parameters, nested payload models and sub-dependencies.
+    A strategy arriving under some other parameter name is not seen.
+    """
+    _ftbot, client = botclient
+
+    untyped = {
+        route.path
+        for route in _iter_api_routes(client.app.routes)
+        for dep in _iter_dependants(route.dependant)
+        for f in (
+            *dep.path_params,
+            *dep.query_params,
+            *dep.header_params,
+            *dep.cookie_params,
+            *dep.body_params,
+        )
+        if _untyped_strategy(f.name, f.field_info.annotation, f.field_info.metadata)
+    }
+    assert not untyped, (
+        f"Unvalidated strategy name on {sorted(untyped)} - annotate the parameter or "
+        f"payload field with StrategyName."
+    )

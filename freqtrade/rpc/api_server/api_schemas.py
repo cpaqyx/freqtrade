@@ -1,12 +1,38 @@
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, RootModel, SerializeAsAny, model_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    RootModel,
+    SerializeAsAny,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from freqtrade.constants import DL_DATA_TIMEFRAMES, IntOrInf
 from freqtrade.enums import MarginMode, OrderTypeValues, SignalDirection, TradingMode
 from freqtrade.ft_types import AnnotationType, ValidExchangesType
-from freqtrade.rpc.api_server.webserver_bgwork import ProgressTask
+from freqtrade.rpc.api_server.webserver_bgwork import JOB_CATEGORIES, ProgressTask
+
+
+def _no_base64_strategy(value: str) -> str:
+    """
+    Reject `StrategyName:base64` strategy names.
+    This is a security measure to prevent potential attacks using base64 encoded strategies.
+    Embedding a strategy as base64 is a config-file convenience
+    (see docs/strategy-advanced.md) - an API caller must never be able to supply one.
+    """
+    if ":" in value:
+        raise PydanticCustomError("strategy_name", "base64 encoded strategies are not allowed.")
+    return value
+
+
+# A strategy name as accepted from an API caller. Every request parameter or payload
+# field carrying a strategy name must use this instead of a plain `str`.
+StrategyName = Annotated[str, AfterValidator(_no_base64_strategy)]
 
 
 class ExchangeModePayloadMixin(BaseModel):
@@ -41,7 +67,7 @@ class BgJobStarted(StatusMsg):
 
 class BackgroundTaskStatus(BaseModel):
     job_id: str
-    job_category: str
+    job_category: JOB_CATEGORIES
     status: str
     running: bool
     progress: float | None = None
@@ -157,6 +183,11 @@ class Profit(BaseModel):
     winrate: float
     expectancy: float
     expectancy_ratio: float
+    sharpe: float
+    sortino: float
+    sqn: float
+    calmar: float
+    cagr: float
     max_drawdown: float
     max_drawdown_abs: float
     max_drawdown_start: str
@@ -232,6 +263,7 @@ class ShowConfig(BaseModel):
     margin_mode: str
     short_allowed: bool
     stake_currency: str
+    proxy_coin: str | None = None
     stake_amount: str
     available_capital: float | None = None
     stake_currency_decimals: int
@@ -250,6 +282,7 @@ class ShowConfig(BaseModel):
     timeframe_ms: int
     timeframe_min: int
     exchange: str
+    demo_trading: bool
     strategy: str | None = None
     force_entry_enable: bool
     exit_pricing: dict[str, Any]
@@ -426,6 +459,7 @@ class ForceExitPayload(BaseModel):
     tradeid: str | int
     ordertype: OrderTypeValues | None = None
     amount: float | None = None
+    price: float | None = None
 
 
 class BlacklistPayload(BaseModel):
@@ -506,6 +540,8 @@ class DownloadDataPayload(ExchangeModePayloadMixin, BaseModel):
     timerange: str | None = None
     erase: bool = False
     download_trades: bool = False
+    candle_types: list[str] | None = None
+    prepend_data: bool = False
 
     @model_validator(mode="before")
     def check_mutually_exclusive(cls, values):
@@ -519,10 +555,89 @@ class FreqAIModelListResponse(BaseModel):
     freqaimodels: list[str]
 
 
+class __StrategyParameterInput(BaseModel):
+    name: str
+    space: str
+
+
+class IntParameterInput(__StrategyParameterInput):
+    param_type: Literal["IntParameter"]
+    value: int
+
+
+class RealParameterInput(__StrategyParameterInput):
+    param_type: Literal["RealParameter"]
+    value: float
+
+
+class DecimalParameterInput(__StrategyParameterInput):
+    param_type: Literal["DecimalParameter"]
+    value: float
+
+
+class BooleanParameterInput(__StrategyParameterInput):
+    param_type: Literal["BooleanParameter"]
+    value: bool
+
+
+class CategoricalParameterInput(__StrategyParameterInput):
+    param_type: Literal["CategoricalParameter"]
+    value: Any
+
+
+StrategyParameterInput = Annotated[
+    BooleanParameterInput
+    | CategoricalParameterInput
+    | DecimalParameterInput
+    | IntParameterInput
+    | RealParameterInput,
+    Field(discriminator="param_type"),
+]
+
+
+class __StrategyParameter(BaseModel):
+    load: bool
+    optimize: bool
+
+
+class IntParameter(IntParameterInput, __StrategyParameter):
+    low: int
+    high: int
+
+
+class RealParameter(RealParameterInput, __StrategyParameter):
+    low: float
+    high: float
+
+
+class DecimalParameter(DecimalParameterInput, __StrategyParameter):
+    low: float
+    high: float
+    decimals: int
+
+
+class BooleanParameter(__StrategyParameterInput, __StrategyParameter):
+    param_type: Literal["BooleanParameter"]
+    # Parameters without a default have no value
+    value: bool | None
+    opt_range: list[bool]
+
+
+class CategoricalParameter(CategoricalParameterInput, __StrategyParameter):
+    opt_range: list[Any]
+
+
+AllParameters = Annotated[
+    BooleanParameter | CategoricalParameter | DecimalParameter | IntParameter | RealParameter,
+    Field(discriminator="param_type"),
+]
+
+
 class StrategyResponse(BaseModel):
     strategy: str
-    code: str
     timeframe: str | None
+    params: list[AllParameters] = Field(default_factory=list)
+    code: str
 
 
 class AvailablePairs(BaseModel):
@@ -540,9 +655,10 @@ class PairCandlesRequest(BaseModel):
 
 class PairHistoryRequest(PairCandlesRequest, ExchangeModePayloadMixin):
     timerange: str
-    strategy: str | None = None
+    strategy: StrategyName | None = None
     freqaimodel: str | None = None
     live_mode: bool = False
+    strategy_params: list[StrategyParameterInput] | None = None
 
 
 class PairHistory(BaseModel):
@@ -574,7 +690,7 @@ class BacktestFreqAIInputs(BaseModel):
 
 
 class BacktestRequest(BaseModel):
-    strategy: str
+    strategy: StrategyName
     timeframe: str | None = None
     timeframe_detail: str | None = None
     timerange: str | None = None
@@ -585,6 +701,7 @@ class BacktestRequest(BaseModel):
     backtest_cache: str | None = None
     freqaimodel: str | None = None
     freqai: BacktestFreqAIInputs | None = None
+    strategy_params: list[StrategyParameterInput] | None = None
 
 
 class BacktestResponse(BaseModel):
@@ -612,7 +729,7 @@ class BacktestHistoryEntry(BaseModel):
 
 
 class BacktestMetadataUpdate(BaseModel):
-    strategy: str
+    strategy: StrategyName
     notes: str = ""
 
 
@@ -622,9 +739,80 @@ class BacktestMarketChange(BaseModel):
     data: list[list[Any]]
 
 
+class BacktestPairHistoryRequest(BaseModel):
+    pair: str
+    columns: list[str] | None = None
+    # Defaults to the timerange the backtest ran on
+    timerange: str | None = None
+
+
+class LookaheadAnalysisRequest(BaseModel):
+    strategy: StrategyName
+    timeframe: str | None = None
+    timerange: str | None = None
+    minimum_trade_amount: int = 10
+    targeted_trade_amount: int = 20
+    lookahead_allow_limit_orders: bool = False
+
+
+class LookaheadAnalysisResultEntry(BaseModel):
+    strategy: str
+    has_bias: bool
+    total_signals: int
+    biased_entry_signals: int
+    biased_exit_signals: int
+    biased_indicators: list[str]
+
+
+class LookaheadAnalysisResponse(BaseModel):
+    status: str
+    running: bool
+    status_msg: str
+    result: LookaheadAnalysisResultEntry | None = None
+
+
+class RecursiveAnalysisRequest(BaseModel):
+    strategy: StrategyName
+    timeframe: str | None = None
+    timerange: str | None = None
+    startup_candle: list[int] | None = None
+
+
+class RecursiveAnalysisResultEntry(BaseModel):
+    strategy: str
+    startup_candles: list[int] = Field(description="The startup candle counts that were tested.")
+    strategy_scc: int | None = Field(
+        default=None,
+        description="The strategy's own startup_candle_count, if it could be determined.",
+    )
+    results: dict[str, dict[str, float]] = Field(
+        description=(
+            "Per-indicator variance keyed by indicator name, then by startup candle count. "
+            "e.g. { 'rsi': { '199': 0.123, '200': float('nan'), ... }, 'macd': { ... }, ... } }. "
+        )
+    )
+
+
+class RecursiveAnalysisResponse(BaseModel):
+    status: str
+    running: bool
+    status_msg: str
+    result: RecursiveAnalysisResultEntry | None = None
+
+
+class WalletHistoryResponse(BaseModel):
+    columns: list[str]
+    length: int
+    data: list[list[Any]]
+    # start date of the effectively captured data
+    # Before this date, it's based on a reconstructed wallet history
+    capture_start_ts: int | None = None
+
+
 class MarketRequest(ExchangeModePayloadMixin, BaseModel):
     base: str | None = None
     quote: str | None = None
+    include_inactive: bool = False
 
 
 class MarketModel(BaseModel):
@@ -633,6 +821,7 @@ class MarketModel(BaseModel):
     quote: str
     spot: bool
     swap: bool
+    active: bool = False  # Assume false if the field is missing.
 
 
 class MarketResponse(BaseModel):
@@ -640,9 +829,25 @@ class MarketResponse(BaseModel):
     exchange_id: str
 
 
+class CpuInfo(BaseModel):
+    cpu: int
+    pct: float
+
+
 class SysInfo(BaseModel):
-    cpu_pct: list[float]
-    ram_pct: float
+    """Information about the system running the bot based on psutil output/measurements
+
+    Note: cpu_pct is deprecated and may be removed in a future release. Use cpu_load instead.
+    """
+
+    cpu_pct: list[float] = Field(
+        default=[], deprecated=True, description="Use cpu_load object instead"
+    )
+    cpu_load: list[CpuInfo]
+    cpu_load_avg: dict[str, float]
+    cpu_count: int = Field(description="Number of logical CPUs as provided by psutil")
+    cpu_avg: float = Field(description="Average CPU load across all cores as provided by psutil")
+    ram_pct: float = Field(description="RAM usage percentage as provided by psutil")
 
 
 class Health(BaseModel):

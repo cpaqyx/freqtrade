@@ -1,10 +1,12 @@
 import random
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from freqtrade.enums import ExitType
 from freqtrade.exceptions import OperationalException
+from freqtrade.exchange import timeframe_to_next_date
 from freqtrade.persistence import PairLocks, Trade
 from freqtrade.persistence.trade_model import Order
 from freqtrade.plugins.protectionmanager import ProtectionManager
@@ -99,9 +101,9 @@ def test_protectionmanager(mocker, default_conf):
     for handler in freqtrade.protections._protection_handlers:
         assert handler.name in AVAILABLE_PROTECTIONS
         if not handler.has_global_stop:
-            assert handler.global_stop(datetime.now(UTC), "*") is None
+            assert handler.global_stop(datetime.now(UTC), "*", 1000.0) is None
         if not handler.has_local_stop:
-            assert handler.stop_per_pair("XRP/BTC", datetime.now(UTC), "*") is None
+            assert handler.stop_per_pair("XRP/BTC", datetime.now(UTC), "*", 1000.0) is None
 
 
 @pytest.mark.parametrize(
@@ -239,9 +241,7 @@ def test_validate_protections(protconf, expected):
     ],
 )
 def test_protections_init(default_conf, timeframe, expected_lookback, expected_stop, protconf):
-    """
-    Test the initialization of protections with different configurations, including unlock_at.
-    """
+    """Test the initialization of protections with different configurations, including unlock_at."""
     default_conf["timeframe"] = timeframe
     man = ProtectionManager(default_conf, protconf)
     assert len(man._protection_handlers) == len(protconf)
@@ -633,9 +633,10 @@ def test_LowProfitPairs(mocker, default_conf, fee, caplog, only_per_side):
         is_short=True,
     )
     Trade.commit()
-    assert freqtrade.protections.stop_per_pair("XRP/BTC") != only_per_side
+    # Per-side mode has only one eligible long; combined profit is positive otherwise.
+    assert freqtrade.protections.stop_per_pair("XRP/BTC") is None
     assert not PairLocks.is_pair_locked("XRP/BTC", side="*")
-    assert PairLocks.is_pair_locked("XRP/BTC", side="long") == only_per_side
+    assert not PairLocks.is_pair_locked("XRP/BTC", side="long")
 
     generate_mock_trade(
         "XRP/BTC",
@@ -648,17 +649,93 @@ def test_LowProfitPairs(mocker, default_conf, fee, caplog, only_per_side):
     )
     Trade.commit()
 
-    # Locks due to 2nd trade
-    assert freqtrade.protections.global_stop() != only_per_side
-    assert freqtrade.protections.stop_per_pair("XRP/BTC") != only_per_side
+    # The second eligible long makes profit negative in both modes.
+    assert freqtrade.protections.global_stop() is None
+    assert freqtrade.protections.stop_per_pair("XRP/BTC") is not None
     assert PairLocks.is_pair_locked("XRP/BTC", side="long")
     assert PairLocks.is_pair_locked("XRP/BTC", side="*") != only_per_side
     assert not PairLocks.is_global_lock()
     Trade.commit()
 
 
+@pytest.mark.parametrize(
+    "only_per_side,long_profit_rate,short_profit_rates,expected_lock_side",
+    [
+        pytest.param(True, 0.9, [0.9], None, id="one-per-side-no-lock"),
+        pytest.param(False, 0.9, [0.9], "*", id="combined-loss-locks-both-sides"),
+        pytest.param(True, 1.5, [0.9, 0.9], "short", id="two-losing-shorts-lock"),
+        pytest.param(True, 0.5, [1.1, 1.1], None, id="two-profitable-shorts-no-lock"),
+    ],
+)
 @pytest.mark.usefixtures("init_persistence")
-def test_MaxDrawdown(mocker, default_conf, fee, caplog):
+def test_LowProfitPairs_mixed_sides(
+    mocker,
+    default_conf,
+    fee,
+    time_machine,
+    only_per_side,
+    long_profit_rate,
+    short_profit_rates,
+    expected_lock_side,
+):
+    time_machine.move_to(datetime(2026, 10, 10, 12, tzinfo=UTC), tick=False)
+    default_conf["_strategy_protections"] = [
+        {
+            "method": "LowProfitPairs",
+            "lookback_period": 400,
+            "stop_duration": 60,
+            "trade_limit": 2,
+            "required_profit": 0.0,
+            "only_per_side": only_per_side,
+        }
+    ]
+    freqtrade = get_patched_freqtradebot(mocker, default_conf)
+    pair = "XRP/BTC"
+    # The newer long must not extend a short-only lock or affect the shorts' profit.
+    long_trade = generate_mock_trade(
+        pair,
+        fee.return_value,
+        False,
+        exit_reason=ExitType.EXIT_SIGNAL.value,
+        min_ago_close=5,
+        profit_rate=long_profit_rate,
+    )
+    short_trades = [
+        generate_mock_trade(
+            pair,
+            fee.return_value,
+            False,
+            exit_reason=ExitType.EXIT_SIGNAL.value,
+            min_ago_open=200 - index * 10,
+            min_ago_close=30 - index * 10,
+            profit_rate=profit_rate,
+            is_short=True,
+        )
+        for index, profit_rate in enumerate(short_profit_rates)
+    ]
+
+    lock = freqtrade.protections.stop_per_pair(pair, side="short")
+    if expected_lock_side is None:
+        assert lock is None
+    else:
+        assert lock is not None
+        assert lock.side == expected_lock_side
+        latest_trade = short_trades[-1] if only_per_side else long_trade
+        assert lock.lock_end_time_utc == timeframe_to_next_date(
+            PairLocks.timeframe, latest_trade.close_date_utc + timedelta(minutes=60)
+        )
+
+    if only_per_side:
+        assert freqtrade.protections.stop_per_pair(pair, side="long") is None
+    assert PairLocks.is_pair_locked(pair, side="long") == (expected_lock_side == "*")
+    assert PairLocks.is_pair_locked(pair, side="short") == (expected_lock_side is not None)
+    assert PairLocks.is_pair_locked(pair, side="*") == (expected_lock_side == "*")
+    assert freqtrade.protections.global_stop() is None
+    assert not PairLocks.is_global_lock()
+
+
+@pytest.mark.usefixtures("init_persistence")
+def test_MaxDrawdown_ratio_mode(mocker, default_conf, fee, caplog):
     default_conf["_strategy_protections"] = [
         {
             "method": "MaxDrawdown",
@@ -670,9 +747,10 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
     ]
     freqtrade = get_patched_freqtradebot(mocker, default_conf)
     message = r"Trading stopped due to Max.*"
+    starting_balance = 0.05
 
-    assert not freqtrade.protections.global_stop()
-    assert not freqtrade.protections.stop_per_pair("XRP/BTC")
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert not freqtrade.protections.stop_per_pair("XRP/BTC", starting_balance=starting_balance)
     caplog.clear()
 
     generate_mock_trade(
@@ -704,8 +782,8 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
     )
     Trade.commit()
     # No losing trade yet ... so max_drawdown will raise exception
-    assert not freqtrade.protections.global_stop()
-    assert not freqtrade.protections.stop_per_pair("XRP/BTC")
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert not freqtrade.protections.stop_per_pair("XRP/BTC", starting_balance=starting_balance)
 
     generate_mock_trade(
         "XRP/BTC",
@@ -717,8 +795,8 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
         profit_rate=0.9,
     )
     # Not locked with one trade
-    assert not freqtrade.protections.global_stop()
-    assert not freqtrade.protections.stop_per_pair("XRP/BTC")
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert not freqtrade.protections.stop_per_pair("XRP/BTC", starting_balance=starting_balance)
     assert not PairLocks.is_pair_locked("XRP/BTC")
     assert not PairLocks.is_global_lock()
 
@@ -734,8 +812,8 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
     Trade.commit()
 
     # Not locked with 1 trade (2nd trade is outside of lookback_period)
-    assert not freqtrade.protections.global_stop()
-    assert not freqtrade.protections.stop_per_pair("XRP/BTC")
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert not freqtrade.protections.stop_per_pair("XRP/BTC", starting_balance=starting_balance)
     assert not PairLocks.is_pair_locked("XRP/BTC")
     assert not PairLocks.is_global_lock()
     assert not log_has_re(message, caplog)
@@ -751,7 +829,7 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
         profit_rate=1.5,
     )
     Trade.commit()
-    assert not freqtrade.protections.global_stop()
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
     assert not PairLocks.is_global_lock()
 
     caplog.clear()
@@ -764,15 +842,213 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
         exit_reason=ExitType.ROI.value,
         min_ago_open=20,
         min_ago_close=10,
-        profit_rate=0.8,
+        profit_rate=0.2,
     )
     Trade.commit()
-    assert not freqtrade.protections.stop_per_pair("XRP/BTC")
+    assert not freqtrade.protections.stop_per_pair("XRP/BTC", starting_balance=starting_balance)
     # local lock not supported
     assert not PairLocks.is_pair_locked("XRP/BTC")
-    assert freqtrade.protections.global_stop()
+    assert freqtrade.protections.global_stop(starting_balance=starting_balance)
     assert PairLocks.is_global_lock()
     assert log_has_re(message, caplog)
+
+
+@pytest.mark.usefixtures("init_persistence")
+def test_MaxDrawdown_equity_mode(mocker, default_conf, fee):
+    default_conf["_strategy_protections"] = [
+        {
+            "method": "MaxDrawdown",
+            "lookback_period": 1000,
+            "stop_duration": 60,
+            "trade_limit": 1,
+            "max_allowed_drawdown": 0.01,
+            "calculation_mode": "equity",
+        }
+    ]
+    freqtrade = get_patched_freqtradebot(mocker, default_conf)
+    starting_balance = 0.01
+
+    assert not freqtrade.protections.global_stop(starting_balance=starting_balance)
+
+    generate_mock_trade(
+        "XRP/BTC",
+        fee.return_value,
+        False,
+        exit_reason=ExitType.STOP_LOSS.value,
+        min_ago_open=30,
+        min_ago_close=10,
+        profit_rate=0.5,
+    )
+    Trade.commit()
+
+    assert freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert PairLocks.is_global_lock()
+
+
+@pytest.mark.parametrize(
+    "calculation_mode,expected_locked",
+    [("ratios", True), ("equity", False)],
+)
+@pytest.mark.usefixtures("init_persistence")
+def test_MaxDrawdown_mode_comparison(mocker, default_conf, fee, calculation_mode, expected_locked):
+    default_conf["_strategy_protections"] = [
+        {
+            "method": "MaxDrawdown",
+            "lookback_period": 1000,
+            "stop_duration": 60,
+            "trade_limit": 3,
+            "max_allowed_drawdown": 0.15,
+            "calculation_mode": calculation_mode,
+        }
+    ]
+    freqtrade = get_patched_freqtradebot(mocker, default_conf)
+    starting_balance = 1000.0
+
+    # Same trade sequence for both modes: ratios mode lock expected,equity mode no lock expected.
+    generate_mock_trade(
+        "XRP/BTC",
+        fee.return_value,
+        False,
+        exit_reason=ExitType.ROI.value,
+        min_ago_open=120,
+        min_ago_close=50,
+        profit_rate=1.2,
+    )
+    generate_mock_trade(
+        "ETH/BTC",
+        fee.return_value,
+        False,
+        exit_reason=ExitType.STOP_LOSS.value,
+        min_ago_open=80,
+        min_ago_close=20,
+        profit_rate=0.9,
+    )
+    generate_mock_trade(
+        "NEO/BTC",
+        fee.return_value,
+        False,
+        exit_reason=ExitType.STOP_LOSS.value,
+        min_ago_open=40,
+        min_ago_close=10,
+        profit_rate=0.9,
+    )
+    Trade.commit()
+
+    lock = freqtrade.protections.global_stop(starting_balance=starting_balance)
+    assert bool(lock) is expected_locked
+    assert PairLocks.is_global_lock(side="long") is expected_locked
+
+
+@pytest.mark.parametrize("calculation_mode", ["ratios", "equity"])
+@pytest.mark.usefixtures("init_persistence")
+def test_MaxDrawdown_threshold_boundary(mocker, default_conf, calculation_mode):
+    threshold = 0.15
+    default_conf["_strategy_protections"] = [
+        {
+            "method": "MaxDrawdown",
+            "lookback_period": 1000,
+            "stop_duration": 60,
+            "trade_limit": 1,
+            "max_allowed_drawdown": threshold,
+            "calculation_mode": calculation_mode,
+        }
+    ]
+    freqtrade = get_patched_freqtradebot(mocker, default_conf)
+    handler = next(p for p in freqtrade.protections._protection_handlers if p.name == "MaxDrawdown")
+    md_globals = handler._max_drawdown.__globals__
+
+    now = datetime.now(UTC)
+    trades_in_window = [
+        SimpleNamespace(
+            close_date_utc=now - timedelta(minutes=10), close_profit_abs=-1.0, close_profit=-0.1
+        )
+    ]
+    all_closed_trades = [
+        SimpleNamespace(
+            close_date_utc=now - timedelta(minutes=1500), close_profit_abs=5.0, close_profit=0.2
+        ),
+        trades_in_window[0],
+    ]
+
+    proxy_side_effect = [trades_in_window]
+    if calculation_mode == "equity":
+        proxy_side_effect.append(all_closed_trades)
+
+    mocker.patch.object(
+        md_globals["Trade"],
+        "get_trades_proxy",
+        side_effect=proxy_side_effect,
+    )
+    calc_mock = mocker.Mock(
+        return_value=SimpleNamespace(relative_account_drawdown=threshold, drawdown_abs=threshold)
+    )
+    mocker.patch.dict(md_globals, {"calculate_max_drawdown": calc_mock})
+
+    assert not handler.global_stop(datetime.now(UTC), "long", starting_balance=1000.0)
+    assert not PairLocks.is_global_lock()
+
+
+@pytest.mark.parametrize(
+    "calculation_mode,expected_value_col,expected_proxy_calls",
+    [("ratios", "close_profit", 1), ("equity", "profit_abs", 2)],
+)
+@pytest.mark.usefixtures("init_persistence")
+def test_MaxDrawdown_calculation_mode_dispatch(
+    mocker, default_conf, calculation_mode, expected_value_col, expected_proxy_calls
+):
+    default_conf["_strategy_protections"] = [
+        {
+            "method": "MaxDrawdown",
+            "lookback_period": 1000,
+            "stop_duration": 60,
+            "trade_limit": 1,
+            "max_allowed_drawdown": 0.15,
+            "calculation_mode": calculation_mode,
+        }
+    ]
+    freqtrade = get_patched_freqtradebot(mocker, default_conf)
+    handler = next(p for p in freqtrade.protections._protection_handlers if p.name == "MaxDrawdown")
+    md_globals = handler._max_drawdown.__globals__
+
+    now = datetime.now(UTC)
+    trades_in_window = [
+        SimpleNamespace(
+            close_date_utc=now - timedelta(minutes=10), close_profit_abs=-1.0, close_profit=-0.1
+        )
+    ]
+    all_closed_trades = [
+        SimpleNamespace(
+            close_date_utc=now - timedelta(minutes=1500), close_profit_abs=5.0, close_profit=0.2
+        ),
+        trades_in_window[0],
+    ]
+
+    proxy_side_effect = [trades_in_window]
+    if calculation_mode == "equity":
+        proxy_side_effect.append(all_closed_trades)
+
+    proxy_mock = mocker.patch.object(
+        md_globals["Trade"],
+        "get_trades_proxy",
+        side_effect=proxy_side_effect,
+    )
+    calc_mock = mocker.Mock(
+        return_value=SimpleNamespace(relative_account_drawdown=0.0, drawdown_abs=0.0)
+    )
+    mocker.patch.dict(md_globals, {"calculate_max_drawdown": calc_mock})
+
+    assert not handler.global_stop(datetime.now(UTC), "long", starting_balance=1000.0)
+
+    assert proxy_mock.call_count == expected_proxy_calls
+    kwargs = calc_mock.call_args.kwargs
+    assert kwargs["value_col"] == expected_value_col
+
+    if calculation_mode == "equity":
+        assert kwargs["starting_balance"] == 1005.0
+        assert kwargs["relative"] is True
+    else:
+        assert "starting_balance" not in kwargs
+        assert "relative" not in kwargs
 
 
 @pytest.mark.parametrize(
@@ -785,8 +1061,10 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
                 "trade_limit": 2,
                 "stop_duration": 60,
             },
-            "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
-            "2 stoplosses with profit < 0.00% within 60 minutes.'}]",
+            (
+                "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
+                "2 stoplosses with profit < 0.00% within 60 minutes.'}]"
+            ),
             None,
         ),
         (
@@ -796,14 +1074,18 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
         ),
         (
             {"method": "LowProfitPairs", "lookback_period": 60, "stop_duration": 60},
-            "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
-            "profit < 0.0 within 60 minutes.'}]",
+            (
+                "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
+                "profit < 0.0 within 60 minutes.'}]"
+            ),
             None,
         ),
         (
             {"method": "MaxDrawdown", "lookback_period": 60, "stop_duration": 60},
-            "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
-            "if drawdown is > 0.0 within 60 minutes.'}]",
+            (
+                "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
+                "if drawdown is > 0.0 within 60 minutes.'}]"
+            ),
             None,
         ),
         (
@@ -814,8 +1096,10 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
                 "required_profit": -0.05,
                 "stop_duration": 60,
             },
-            "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
-            "2 stoplosses with profit < -5.00% within 12 candles.'}]",
+            (
+                "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
+                "2 stoplosses with profit < -5.00% within 12 candles.'}]"
+            ),
             None,
         ),
         (
@@ -825,14 +1109,18 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
         ),
         (
             {"method": "LowProfitPairs", "lookback_period_candles": 11, "stop_duration": 60},
-            "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
-            "profit < 0.0 within 11 candles.'}]",
+            (
+                "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
+                "profit < 0.0 within 11 candles.'}]"
+            ),
             None,
         ),
         (
             {"method": "MaxDrawdown", "lookback_period_candles": 20, "stop_duration": 60},
-            "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
-            "if drawdown is > 0.0 within 20 candles.'}]",
+            (
+                "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
+                "if drawdown is > 0.0 within 20 candles.'}]"
+            ),
             None,
         ),
         (
@@ -851,20 +1139,26 @@ def test_MaxDrawdown(mocker, default_conf, fee, caplog):
                 "required_profit": -0.05,
                 "unlock_at": "01:00",
             },
-            "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
-            "2 stoplosses with profit < -5.00% within 12 candles.'}]",
+            (
+                "[{'StoplossGuard': 'StoplossGuard - Frequent Stoploss Guard, "
+                "2 stoplosses with profit < -5.00% within 12 candles.'}]"
+            ),
             None,
         ),
         (
             {"method": "LowProfitPairs", "lookback_period_candles": 11, "unlock_at": "03:00"},
-            "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
-            "profit < 0.0 within 11 candles.'}]",
+            (
+                "[{'LowProfitPairs': 'LowProfitPairs - Low Profit Protection, locks pairs with "
+                "profit < 0.0 within 11 candles.'}]"
+            ),
             None,
         ),
         (
             {"method": "MaxDrawdown", "lookback_period_candles": 20, "unlock_at": "04:00"},
-            "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
-            "if drawdown is > 0.0 within 20 candles.'}]",
+            (
+                "[{'MaxDrawdown': 'MaxDrawdown - Max drawdown protection, stop trading "
+                "if drawdown is > 0.0 within 20 candles.'}]"
+            ),
             None,
         ),
     ],

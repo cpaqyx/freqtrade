@@ -1,13 +1,10 @@
 # pragma pylint: disable=too-many-instance-attributes, pointless-string-statement
 
-"""
-This module contains the hyperopt logic
-"""
+"""This module contains the hyperopt logic"""
 
 import gc
 import logging
 import random
-from datetime import datetime
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -26,7 +23,7 @@ from freqtrade.optimize.hyperopt_tools import (
     HyperoptTools,
     hyperopt_serializer,
 )
-from freqtrade.util import get_progress_tracker
+from freqtrade.util import dt_now, get_progress_tracker
 
 
 logger = logging.getLogger(__name__)
@@ -49,7 +46,7 @@ class Hyperopt:
         self.analyze_per_epoch = self.config.get("analyze_per_epoch", False)
         HyperoptStateContainer.set_state(HyperoptState.STARTUP)
 
-        time_now = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        time_now = dt_now().strftime("%Y-%m-%d_%H-%M-%S")
         strategy = str(self.config["strategy"])
         self.results_file: Path = (
             self.config["user_data_dir"]
@@ -84,9 +81,7 @@ class Hyperopt:
         return str(config["user_data_dir"] / "hyperopt.lock")
 
     def clean_hyperopt(self) -> None:
-        """
-        Remove hyperopt pickle files to restart hyperopt.
-        """
+        """Remove hyperopt pickle files to restart hyperopt."""
         for f in [self.data_pickle_file, self.results_file]:
             p = Path(f)
             if p.is_file():
@@ -144,7 +139,7 @@ class Hyperopt:
 
     def get_optuna_asked_points(self, n_points: int, dimensions: dict) -> list[Any]:
         asked: list[list[Any]] = []
-        for i in range(n_points):
+        for _i in range(n_points):
             asked.append(self.opt.ask(dimensions))
         return asked
 
@@ -159,9 +154,7 @@ class Hyperopt:
         for t in asked_trials:
             if t.params not in asked_trials_no_dups:
                 asked_trials_no_dups.append(t)
-        if len(asked_trials_no_dups) != len(asked_trials):
-            return True
-        return False
+        return len(asked_trials_no_dups) != len(asked_trials)
 
     def get_asked_points(self, n_points: int, dimensions: dict) -> tuple[list[Any], list[bool]]:
         """
@@ -193,9 +186,7 @@ class Hyperopt:
         return asked_non_tried, [False for _ in range(len(asked_non_tried))]
 
     def evaluate_result(self, val: dict[str, Any], current: int, is_random: bool):
-        """
-        Evaluate results returned from generate_optimizer
-        """
+        """Evaluate results returned from generate_optimizer"""
         val["current_epoch"] = current
         val["is_initial_point"] = current <= INITIAL_POINTS
 

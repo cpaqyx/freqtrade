@@ -1,8 +1,6 @@
 # pragma pylint: disable=attribute-defined-outside-init
 
-"""
-This module load custom strategies
-"""
+"""This module load custom strategies"""
 
 import logging
 import tempfile
@@ -24,9 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class StrategyResolver(IResolver):
-    """
-    This class contains the logic to load custom strategy class
-    """
+    """This class contains the logic to load custom strategy class"""
 
     object_type = IStrategy
     object_type_str = "Strategy"
@@ -51,7 +47,7 @@ class StrategyResolver(IResolver):
         strategy: IStrategy = StrategyResolver._load_strategy(
             strategy_name, config=config, extra_dir=config.get("strategy_path")
         )
-        strategy.ft_load_params_from_file()
+        strategy.ft_set_special_params_from_file()
         # Set attributes
         # Check if we need to override configuration
         # (Attribute name, default, subkey)
@@ -128,9 +124,7 @@ class StrategyResolver(IResolver):
 
     @staticmethod
     def _normalize_attributes(strategy: IStrategy) -> IStrategy:
-        """
-        Normalize attributes to have the correct type.
-        """
+        """Normalize attributes to have the correct type."""
         # Sort and apply type conversions
         if hasattr(strategy, "minimal_roi"):
             strategy.minimal_roi = dict(
@@ -321,7 +315,7 @@ def warn_deprecated_setting(strategy: IStrategy, old: str, new: str, error=False
 
 def check_override(obj, parentclass, attribute: str):
     """
-    Checks if a object overrides the parent class attribute.
+    Checks if an object overrides the parent class attribute.
     :returns: True if the object is overridden.
     """
     return getattr(type(obj), attribute) != getattr(parentclass, attribute)

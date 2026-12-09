@@ -34,8 +34,6 @@ class Http404(Exception):
 class BadHttpStatus(Exception):
     """Not 200/404"""
 
-    pass
-
 
 async def download_archive_ohlcv(
     candle_type: CandleType,
@@ -289,7 +287,7 @@ async def get_daily_ohlcv(
                                 np.where(df["date"] > 1e13, df["date"] // 1000, df["date"]),
                                 unit="ms",
                                 utc=True,
-                            )
+                            ).as_unit("ms")
                             return df
                 elif resp.status == 404:
                     logger.debug(f"Failed to download {url}")

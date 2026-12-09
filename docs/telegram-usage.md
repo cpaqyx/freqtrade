@@ -136,6 +136,7 @@ Example configuration showing the different settings:
         "exit_fill": "off",
         "protection_trigger": "off",
         "protection_trigger_global": "on",
+        "liquidation_warning": "on",
         "strategy_msg": "off",
         "show_candle": "off"
     },
@@ -149,6 +150,7 @@ Example configuration showing the different settings:
     Exit messages (`exit` and `exit_fill`) can be further controlled at individual exit reasons level, with the specific exit reason as the key. the default for all exit reasons is `on` - but can be configured via special `*` key - which will act as a wildcard for all exit reasons that are not explicitly defined.
 * `*_fill` notifications are off by default and must be explicitly enabled.  
 * `protection_trigger` notifications are sent when a protection triggers and `protection_trigger_global` notifications trigger when global protections are triggered.  
+* `liquidation_warning` notifications are sent when an open position approaches its liquidation stop - see [liquidation warnings](leverage.md#liquidation-warnings).  
 * `strategy_msg` - Receive notifications from the strategy, sent via `self.dp.send_msg()` from the strategy [more details](strategy-customization.md#send-notification).  
 * `show_candle` - show candle values as part of entry/exit messages. Only possible values are `"ohlc"` or `"off"`.  
 * `balance_dust_level` will define what the `/balance` command takes as "dust" - Currencies with a balance below this will be shown.  
@@ -207,6 +209,7 @@ official commands. You can ask at any moment for help with `/help`.
 | `/logs [limit]` | Show last log messages.
 | `/help` | Show help message
 | `/version` | Show version
+| `/health` | Show latest process timestamp
 | **Status** |
 | `/status` | Lists all open trades
 | `/status <trade_id>` | Lists one or more specific trade. Separate multiple <trade_id> with a blank space.
@@ -237,10 +240,12 @@ official commands. You can ask at any moment for help with `/help`.
 | `/weekly <n>` | Shows profit or loss per week, over the last n weeks (n defaults to 8)
 | `/monthly <n>` | Shows profit or loss per month, over the last n months (n defaults to 6)
 | `/stats` | Shows Wins / losses by Exit reason as well as Avg. holding durations for buys and sells
-| `/exits` | Shows Wins / losses by Exit reason as well as Avg. holding durations for buys and sells
-| `/entries` | Shows Wins / losses by Exit reason as well as Avg. holding durations for buys and sells
+| `/entries [pair]` | Shows the enter_tag performance, optionally for a single pair
+| `/exits [pair]` | Shows the exit reason performance, optionally for a single pair
+| `/mix_tags [pair]` | Shows combined entry tag + exit reason performance, optionally for a single pair
 | `/whitelist [sorted] [baseonly]` | Show the current whitelist. Optionally display in alphabetical order and/or with just the base currency of each pairing.
 | `/blacklist [pair]` | Show the current blacklist, or adds a pair to the blacklist.
+| `/blacklist_delete [pairs] | /bl_delete [pairs]` | Delete pair / pattern from blacklist. Will reset on reload_conf.
 
 ## Telegram commands in action
 

@@ -17,6 +17,7 @@ from tests.conftest import (
     create_mock_trades,
     create_mock_trades_usdt,
     get_patched_freqtradebot,
+    log_has_re,
     patch_get_signal,
 )
 
@@ -142,7 +143,7 @@ def test_rpc_trade_status(default_conf, ticker, fee, mocker) -> None:
     with pytest.raises(RPCException, match=r".*no active trade*"):
         rpc._rpc_trade_status()
 
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
 
     # Open order...
     results = rpc._rpc_trade_status()
@@ -230,11 +231,7 @@ def test_rpc_trade_status(default_conf, ticker, fee, mocker) -> None:
 
 def test_rpc_status_table(default_conf, ticker, fee, mocker, time_machine) -> None:
     time_machine.move_to("2024-05-10 11:15:00 +00:00", tick=False)
-    mocker.patch.multiple(
-        "freqtrade.rpc.fiat_convert.FtCoinGeckoApi",
-        get_price=MagicMock(return_value={"bitcoin": {"usd": 15000.0}}),
-    )
-    mocker.patch("freqtrade.rpc.rpc.CryptoToFiatConverter._find_price", return_value=15000.0)
+
     mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
     mocker.patch.multiple(
         EXMS,
@@ -250,7 +247,7 @@ def test_rpc_status_table(default_conf, ticker, fee, mocker, time_machine) -> No
     with pytest.raises(RPCException, match=r".*no active trade*"):
         rpc._rpc_status_table(default_conf["stake_currency"], "USD")
     mocker.patch(f"{EXMS}._dry_is_price_crossed", return_value=False)
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
 
     result, headers, fiat_profit_sum, total_sum = rpc._rpc_status_table(
         default_conf["stake_currency"], "USD"
@@ -279,6 +276,8 @@ def test_rpc_status_table(default_conf, ticker, fee, mocker, time_machine) -> No
     # Test with fiat convert
     rpc._config["fiat_display_currency"] = "USD"
     rpc._fiat_converter = CryptoToFiatConverter({})
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=15000.0)
+
     result, headers, fiat_profit_sum, total_sum = rpc._rpc_status_table(
         default_conf["stake_currency"], "USD"
     )
@@ -386,11 +385,14 @@ def test_rpc_delete_trade(mocker, default_conf, fee, markets, caplog, is_short):
     mocker.patch.multiple(
         EXMS,
         markets=PropertyMock(return_value=markets),
-        cancel_order=cancel_mock,
-        cancel_stoploss_order=stoploss_mock,
     )
 
     freqtradebot = get_patched_freqtradebot(mocker, default_conf)
+    mocker.patch.multiple(
+        freqtradebot.exchange,
+        cancel_order=cancel_mock,
+        cancel_stoploss_order=stoploss_mock,
+    )
     freqtradebot.strategy.order_types["stoploss_on_exchange"] = True
     create_mock_trades(fee, is_short)
     rpc = RPC(freqtradebot)
@@ -426,13 +428,17 @@ def test_rpc_delete_trade(mocker, default_conf, fee, markets, caplog, is_short):
     assert stoploss_mock.call_count == 1
     assert res["cancel_order_count"] == 1
 
-    stoploss_mock = mocker.patch(f"{EXMS}.cancel_stoploss_order", side_effect=InvalidOrderException)
+    stoploss_mock = mocker.patch.object(
+        freqtradebot.exchange, "cancel_stoploss_order", side_effect=InvalidOrderException
+    )
 
     res = rpc._rpc_delete("3")
     assert stoploss_mock.call_count == 1
     stoploss_mock.reset_mock()
 
-    cancel_mock = mocker.patch(f"{EXMS}.cancel_order", side_effect=InvalidOrderException)
+    cancel_mock = mocker.patch.object(
+        freqtradebot.exchange, "cancel_order", side_effect=InvalidOrderException
+    )
 
     res = rpc._rpc_delete("4")
     assert cancel_mock.call_count == 1
@@ -440,7 +446,6 @@ def test_rpc_delete_trade(mocker, default_conf, fee, markets, caplog, is_short):
 
 
 def test_rpc_trade_statistics(default_conf_usdt, ticker, fee, mocker) -> None:
-    mocker.patch("freqtrade.rpc.rpc.CryptoToFiatConverter._find_price", return_value=1.1)
     mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
     mocker.patch.multiple(
         EXMS,
@@ -454,6 +459,7 @@ def test_rpc_trade_statistics(default_conf_usdt, ticker, fee, mocker) -> None:
 
     rpc = RPC(freqtradebot)
     rpc._fiat_converter = CryptoToFiatConverter({})
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=1.1)
 
     res = rpc._rpc_trade_statistics(stake_currency, fiat_display_currency)
     assert res["trade_count"] == 0
@@ -498,7 +504,7 @@ def test_rpc_trade_statistics(default_conf_usdt, ticker, fee, mocker) -> None:
     assert isnan(stats["profit_all_coin"])
 
 
-def test_rpc_balance_handle_error(default_conf, mocker):
+def test_rpc_balance_handle_error(default_conf, mocker, caplog):
     mock_balance = {
         "BTC": {
             "free": 10.0,
@@ -512,35 +518,73 @@ def test_rpc_balance_handle_error(default_conf, mocker):
         },
     }
     # ETH will be skipped due to mocked Error below
+    mock_pos = [
+        {
+            "symbol": "ADA/USDT:USDT",
+            "timestamp": None,
+            "datetime": None,
+            "initialMargin": 20,
+            "initialMarginPercentage": None,
+            "maintenanceMargin": 0.0,
+            "maintenanceMarginPercentage": 0.005,
+            "entryPrice": 0.0,
+            "notional": 10.0,
+            "leverage": 5.0,
+            "unrealizedPnl": 0.0,
+            "contracts": 1.0,
+            "contractSize": 1,
+            "marginRatio": None,
+            "liquidationPrice": 0.0,
+            "markPrice": 2896.41,
+            # Collateral is in USDT - and can be higher than position size in cross mode
+            "collateral": 50,
+            "marginType": "cross",
+            "side": "short",
+            "percentage": None,
+        }
+    ]
 
-    mocker.patch.multiple(
-        "freqtrade.rpc.fiat_convert.FtCoinGeckoApi",
-        get_price=MagicMock(return_value={"bitcoin": {"usd": 15000.0}}),
-    )
-    mocker.patch("freqtrade.rpc.rpc.CryptoToFiatConverter._find_price", return_value=15000.0)
     mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
     mocker.patch.multiple(
         EXMS,
         get_balances=MagicMock(return_value=mock_balance),
+        fetch_positions=MagicMock(return_value=mock_pos),
         get_tickers=MagicMock(side_effect=TemporaryError("Could not load ticker due to xxx")),
     )
-
+    default_conf["trading_mode"] = "futures"
+    default_conf["margin_mode"] = "isolated"
+    default_conf["dry_run"] = False
     freqtradebot = get_patched_freqtradebot(mocker, default_conf)
     patch_get_signal(freqtradebot)
     rpc = RPC(freqtradebot)
     rpc._fiat_converter = CryptoToFiatConverter({})
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=15000.0)
     res = rpc._rpc_balance(default_conf["stake_currency"], default_conf["fiat_display_currency"])
     assert res["stake"] == "BTC"
 
-    assert len(res["currencies"]) == 1
+    assert len(res["currencies"]) == 3
     assert res["currencies"][0]["currency"] == "BTC"
-    # ETH has not been converted.
-    assert all(currency["currency"] != "ETH" for currency in res["currencies"])
+    curr_ETH = next(currency for currency in res["currencies"] if currency["currency"] == "ETH")
+    # coins are part of the result, but were not converted
+    assert curr_ETH is not None
+    assert curr_ETH["currency"] == "ETH"
+    assert curr_ETH["est_stake"] == 0
+    curr_ADA = next(
+        currency for currency in res["currencies"] if currency["currency"] == "ADA/USDT:USDT"
+    )
+    assert curr_ADA is not None
+    assert curr_ADA["currency"] == "ADA/USDT:USDT"
+    # Fall back to collateral value when rate not available
+    assert curr_ADA["est_stake"] == 20
+
+    assert log_has_re(r"Error .* getting rate for futures ADA.*", caplog)
+    assert log_has_re(r"Error .* getting rate for ETH.*", caplog)
 
 
 @pytest.mark.parametrize("proxy_coin", [None, "BNFCR"])
 @pytest.mark.parametrize("margin_mode", ["isolated", "cross"])
-def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, margin_mode):
+@pytest.mark.parametrize("is_short", [True, False])
+def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, margin_mode, is_short):
     mock_balance = {
         "BTC": {
             "free": 0.01,
@@ -565,6 +609,8 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
             "used": 5.0,
         },
     }
+    # Fake ADA response
+    tickers.return_value["ADA/USDT"] = tickers.return_value["ETH/USDT"]
     if proxy_coin:
         default_conf_usdt["proxy_coin"] = proxy_coin
         mock_balance[proxy_coin] = {
@@ -573,12 +619,13 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
             "used": 0.0,
         }
 
+    # Current ADA price based on Tickers is 530.21 USDT
     mock_pos = [
         {
-            "symbol": "ETH/USDT:USDT",
+            "symbol": "ADA/USDT:USDT",
             "timestamp": None,
             "datetime": None,
-            "initialMargin": 20,
+            "initialMargin": 50,
             "initialMarginPercentage": None,
             "maintenanceMargin": 0.0,
             "maintenanceMarginPercentage": 0.005,
@@ -586,24 +633,19 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
             "notional": 10.0,
             "leverage": 5.0,
             "unrealizedPnl": 0.0,
-            "contracts": 1.0,
+            "contracts": 0.48,
             "contractSize": 1,
             "marginRatio": None,
             "liquidationPrice": 0.0,
-            "markPrice": 2896.41,
+            "markPrice": 520,  # Entry price ...
             # Collateral is in USDT - and can be higher than position size in cross mode
-            "collateral": 50,
+            "collateral": 100,
             "marginType": "cross",
-            "side": "short",
+            "side": "short" if is_short else "long",
             "percentage": None,
         }
     ]
 
-    mocker.patch.multiple(
-        "freqtrade.rpc.fiat_convert.FtCoinGeckoApi",
-        get_price=MagicMock(return_value={"bitcoin": {"usd": 1.2}}),
-    )
-    mocker.patch("freqtrade.rpc.rpc.CryptoToFiatConverter._find_price", return_value=1.2)
     mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
     mocker.patch.multiple(
         EXMS,
@@ -614,6 +656,7 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
         get_valid_pair_combination=MagicMock(
             side_effect=lambda a, b: [f"{b}/{a}" if a == "USDT" else f"{a}/{b}"]
         ),
+        _contracts_to_amount=MagicMock(side_effect=lambda c, cs: cs),
     )
     default_conf_usdt["dry_run"] = False
     default_conf_usdt["trading_mode"] = "futures"
@@ -622,15 +665,21 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
     patch_get_signal(freqtradebot)
     rpc = RPC(freqtradebot)
     rpc._fiat_converter = CryptoToFiatConverter({})
-
+    mocker.patch.object(rpc._fiat_converter, "get_price", return_value=1.2)
+    mocker.patch(
+        "freqtrade.persistence.trade_model.Trade.get_open_trades",
+        return_value=[
+            MagicMock(pair="ADA/USDT:USDT", safe_base_currency="ADA"),
+        ],
+    )
     result = rpc._rpc_balance(
         default_conf_usdt["stake_currency"], default_conf_usdt["fiat_display_currency"]
     )
 
-    assert tickers.call_count == 4 if not proxy_coin else 6
+    assert tickers.call_count == (7 if proxy_coin and margin_mode != "cross" else 5)
     assert tickers.call_args_list[0][1]["cached"] is True
     # Testing futures - so we should get spot tickers
-    assert tickers.call_args_list[-1][1]["market_type"] == "spot"
+    tickers.assert_any_call(symbols=None, cached=True, market_type=TradingMode.SPOT)
     assert "USD" == result["symbol"]
     expected_curr = [
         {
@@ -690,15 +739,15 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
             "is_position": False,
         },
         {
-            "currency": "ETH/USDT:USDT",
+            "currency": "ADA/USDT:USDT",
             "free": 0,
             "balance": 0,
             "used": 0,
-            "position": 10.0,
-            "est_stake": 20,
-            "est_stake_bot": 20,
+            "position": 0.48,
+            "est_stake": pytest.approx(45.4992 if is_short else 54.5008),
+            "est_stake_bot": pytest.approx(45.4992 if is_short else 54.5008),
             "stake": "USDT",
-            "side": "short",
+            "side": "short" if is_short else "long",
             "is_bot_managed": True,
             "is_position": True,
         },
@@ -758,16 +807,103 @@ def test_rpc_balance_handle(default_conf_usdt, mocker, tickers, proxy_coin, marg
 
     assert result["currencies"] == expected_curr
     if proxy_coin and margin_mode == "cross":
-        assert pytest.approx(result["total_bot"]) == 1505.0
-        assert pytest.approx(result["total"]) == 2186.6972  # ETH stake is missing.
+        # only USDT and ADA position are bot-managed
+        assert pytest.approx(result["total_bot"]) == (1530.4992 if is_short else 1539.5008)
+        assert pytest.approx(result["total"]) == (2212.19640 if is_short else 2221.198)
         assert result["starting_capital"] == 1500 * default_conf_usdt["tradable_balance_ratio"]
-        assert result["starting_capital_ratio"] == pytest.approx(0.013468013468013407)
+        assert result["starting_capital_ratio"] == pytest.approx(
+            0.03063919 if is_short else 0.03670087
+        )
     else:
-        assert pytest.approx(result["total_bot"]) == 69.5
-        assert pytest.approx(result["total"]) == 686.6972  # ETH stake is missing.
+        # only USDT and ADA position are bot-managed
+        assert pytest.approx(result["total_bot"]) == (94.9992 if is_short else 104.0008)
+        assert pytest.approx(result["total"]) == (712.1964 if is_short else 721.1980)
         assert result["starting_capital"] == 50 * default_conf_usdt["tradable_balance_ratio"]
-        assert result["starting_capital_ratio"] == pytest.approx(0.4040404)
+        assert result["starting_capital_ratio"] == pytest.approx(0.919175 if is_short else 1.101026)
     assert pytest.approx(result["value"]) == result["total"] * 1.2
+
+
+def test_rpc_balance_futures(default_conf_usdt, mocker):
+    """Validate est_stake (equity) calculation for both short and long positions.
+
+    Short scenario:
+    - collateral = 100, leverage = 2, position = 2, rate = 50
+    - open_value = 200, current_value = 100 -> unlevered PnL = 100
+    - equity = collateral + PnL = 200
+
+    Long scenario:
+    - collateral = 150, leverage = 3, position = 3, rate = 200
+    - open_value = 450, current_value = 600 -> unlevered PnL = 150
+    - equity = collateral + PnL = 300
+    """
+    from freqtrade.wallets import PositionWallet, Wallet
+
+    mock_balance = {"USDT": {"free": 1000.0, "total": 1000.0, "used": 0.0}}
+
+    # Patch exchange and wallets with different rates per base currency
+    def _rate(base, stake):
+        if base == "FOO":
+            return 50.0
+        if base == "BAR":
+            return 200.0
+        return None
+
+    mocker.patch.multiple(
+        EXMS,
+        validate_trading_mode_and_margin_mode=MagicMock(),
+        get_balances=MagicMock(return_value=mock_balance),
+        get_tickers=MagicMock(return_value={}),
+        get_conversion_rate=MagicMock(side_effect=_rate),
+        get_pair_base_currency=MagicMock(side_effect=lambda pair: pair.split("/")[0]),
+    )
+
+    default_conf_usdt["dry_run"] = False
+    default_conf_usdt["trading_mode"] = "futures"
+    default_conf_usdt["margin_mode"] = "isolated"
+
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf_usdt)
+
+    # Create a short and a long position wallet directly to avoid depending on position parsing
+    short_pos = PositionWallet(
+        symbol="FOO/USDT:USDT",
+        position=2.0,
+        leverage=2.0,
+        collateral=100.0,
+        side="short",
+    )
+    long_pos = PositionWallet(
+        symbol="BAR/USDT:USDT",
+        position=3.0,
+        leverage=3.0,
+        collateral=150.0,
+        side="long",
+    )
+
+    mocker.patch.multiple(
+        freqtradebot.wallets,
+        get_all_positions=MagicMock(
+            return_value={short_pos.symbol: short_pos, long_pos.symbol: long_pos}
+        ),
+        get_all_balances=MagicMock(return_value={"USDT": Wallet("USDT", 1000.0, 1000.0, 0.0)}),
+    )
+
+    rpc = RPC(freqtradebot)
+    result = rpc._rpc_balance(
+        default_conf_usdt["stake_currency"], default_conf_usdt["fiat_display_currency"]
+    )
+
+    pos_short = next(c for c in result["currencies"] if c["currency"] == short_pos.symbol)
+    pos_long = next(c for c in result["currencies"] if c["currency"] == long_pos.symbol)
+
+    assert pos_short["est_stake"] == 200.0
+    assert pos_long["est_stake"] == 300.0
+    assert result["total"] == 1500.0
+    assert result["total_bot"] == 1490.0
+    assert result["value_bot"] == 0  # No fiat conversion
+    stake_pos = result["currencies"][0]
+    assert stake_pos["currency"] == "USDT"
+    assert stake_pos["est_stake_bot"] == 990.0
+    assert stake_pos["bot_owned"] == 990.0
 
 
 def test_rpc_start(mocker, default_conf) -> None:
@@ -858,11 +994,11 @@ def test_rpc_force_exit(default_conf, ticker, fee, mocker) -> None:
     msg = rpc._rpc_force_exit("all")
     assert msg == {"result": "Created exit orders for all open trades."}
 
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
     msg = rpc._rpc_force_exit("all")
     assert msg == {"result": "Created exit orders for all open trades."}
 
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
     msg = rpc._rpc_force_exit("2")
     assert msg == {"result": "Created exit order for trade 2."}
 
@@ -876,7 +1012,7 @@ def test_rpc_force_exit(default_conf, ticker, fee, mocker) -> None:
     freqtradebot.state = State.RUNNING
     assert cancel_order_mock.call_count == 0
     mocker.patch(f"{EXMS}._dry_is_price_crossed", MagicMock(return_value=False))
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
     # make an limit-buy open trade
     trade = Trade.session.scalars(select(Trade).filter(Trade.id == "3")).first()
     filled_amount = trade.amount_requested / 2
@@ -912,7 +1048,7 @@ def test_rpc_force_exit(default_conf, ticker, fee, mocker) -> None:
     )
 
     freqtradebot.config["max_open_trades"] = 3
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(3)
 
     cancel_order_mock.reset_mock()
     trade = Trade.session.scalars(select(Trade).filter(Trade.id == "3")).first()
@@ -975,6 +1111,101 @@ def test_rpc_force_exit(default_conf, ticker, fee, mocker) -> None:
     assert pytest.approx(trade.amount) == amount
 
 
+def test_rpc_force_exit_cancels_dca_entry(default_conf, ticker, fee, mocker) -> None:
+    mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
+    mocker.patch.multiple(
+        EXMS,
+        fetch_ticker=ticker,
+        _dry_is_price_crossed=MagicMock(return_value=True),
+        get_fee=fee,
+    )
+    mocker.patch("freqtrade.wallets.Wallets.get_free", return_value=1000)
+
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf)
+    patch_get_signal(freqtradebot)
+    rpc = RPC(freqtradebot)
+    freqtradebot.enter_positions(1)
+
+    trade = Trade.session.scalars(select(Trade).filter(Trade.is_open.is_(True))).first()
+    assert trade.nr_of_successful_entries == 1
+    amount_without_dca = trade.amount
+
+    # Simulate an open (unfilled) DCA entry order
+    o = Order(
+        ft_order_side=trade.entry_side,
+        ft_pair=trade.pair,
+        ft_amount=trade.amount,
+        ft_price=trade.open_rate,
+        order_id="dca_order_1",
+        ft_is_open=True,
+        status="open",
+        symbol=trade.pair,
+        order_type="limit",
+        side=trade.entry_side,
+        price=trade.open_rate,
+        amount=trade.amount,
+        filled=0.0,
+        remaining=trade.amount,
+    )
+    trade.orders.append(o)
+    Trade.commit()
+
+    exchange_order = {
+        "id": "dca_order_1",
+        "status": "open",
+        "type": "limit",
+        "side": trade.entry_side,
+        "amount": o.amount,
+        "filled": 0.0,
+    }
+    mocker.patch(f"{EXMS}.fetch_order", return_value=exchange_order)
+    cancel_mock = mocker.patch(
+        f"{EXMS}.cancel_order_with_result",
+        return_value={**exchange_order, "status": "canceled"},
+    )
+    exit_mock = mocker.patch("freqtrade.freqtradebot.FreqtradeBot.execute_trade_exit")
+
+    msg = rpc._rpc_force_exit(str(trade.id))
+    assert msg == {"result": f"Created exit order for trade {trade.id}."}
+    assert cancel_mock.call_count == 1
+    assert o.ft_is_open is False
+    assert not trade.has_open_orders
+    assert pytest.approx(trade.amount) == amount_without_dca
+    assert exit_mock.call_count == 1
+
+
+def test_rpc_force_exit_cancelled_empty_entry(default_conf, ticker, fee, mocker) -> None:
+    """
+    Force-exit on a trade whose only entry order is unfilled cancels the order,
+    which removes the trade - there is nothing left to exit.
+    """
+    mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
+    mocker.patch.multiple(
+        EXMS,
+        fetch_ticker=ticker,
+        _dry_is_price_crossed=MagicMock(return_value=False),
+        get_fee=fee,
+    )
+
+    freqtradebot = get_patched_freqtradebot(mocker, default_conf)
+    patch_get_signal(freqtradebot)
+    rpc = RPC(freqtradebot)
+    freqtradebot.state = State.RUNNING
+    freqtradebot.enter_positions(1)
+
+    trade = Trade.session.scalars(select(Trade).filter(Trade.is_open.is_(True))).first()
+    assert trade.nr_of_successful_entries == 0
+    assert trade.has_open_orders
+    trade_id = trade.id
+
+    exit_mock = mocker.patch("freqtrade.freqtradebot.FreqtradeBot.execute_trade_exit")
+
+    with pytest.raises(RPCException, match=r"Failed to exit trade\."):
+        rpc._rpc_force_exit(str(trade_id))
+    assert exit_mock.call_count == 0
+    assert Trade.session.scalars(select(Trade).filter(Trade.id == trade_id)).first() is None
+
+
 def test_performance_handle(default_conf_usdt, ticker, fee, mocker) -> None:
     mocker.patch("freqtrade.rpc.telegram.Telegram", MagicMock())
     mocker.patch.multiple(
@@ -1013,7 +1244,7 @@ def test_enter_tag_performance_handle(default_conf, ticker, fee, mocker) -> None
 
     # Create some test data
     create_mock_trades_usdt(fee)
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
 
     res = rpc._rpc_enter_tag_performance(None)
 
@@ -1136,7 +1367,7 @@ def test_mix_tag_performance_handle(default_conf, ticker, fee, mocker) -> None:
     assert len(res) == 3
     assert res[0]["mix_tag"] == "TEST1 exit_signal"
     assert res[0]["count"] == 1
-    assert res[0]["profit_pct"] == 5.0
+    assert res[0]["profit_pct"] == 1.99
 
 
 def test_mix_tag_performance_handle_2(mocker, default_conf, markets, fee):
@@ -1152,10 +1383,12 @@ def test_mix_tag_performance_handle_2(mocker, default_conf, markets, fee):
     assert len(res) == 2
     assert res[0]["mix_tag"] == "TEST1 sell_signal"
     assert res[0]["count"] == 1
-    assert pytest.approx(res[0]["profit_pct"]) == 0.5
+    assert pytest.approx(res[0]["profit_pct"]) == 0.0
+    assert pytest.approx(res[0]["profit_ratio"]) == 0.00003860975
     assert res[1]["mix_tag"] == "Other roi"
     assert res[1]["count"] == 1
-    assert pytest.approx(res[1]["profit_pct"]) == 1.0
+    assert pytest.approx(res[1]["profit_pct"]) == 0.0
+    assert pytest.approx(res[1]["profit_ratio"]) == 0.00002520325
 
     # Test for a specific pair
     res = rpc._rpc_mix_tag_performance("ETC/BTC")
@@ -1163,7 +1396,8 @@ def test_mix_tag_performance_handle_2(mocker, default_conf, markets, fee):
     assert len(res) == 1
     assert res[0]["count"] == 1
     assert res[0]["mix_tag"] == "TEST1 sell_signal"
-    assert pytest.approx(res[0]["profit_pct"]) == 0.5
+    assert pytest.approx(res[0]["profit_pct"]) == 0.0
+    assert pytest.approx(res[0]["profit_ratio"]) == 0.00003860975
 
 
 def test_rpc_count(mocker, default_conf, ticker, fee) -> None:
@@ -1183,7 +1417,7 @@ def test_rpc_count(mocker, default_conf, ticker, fee) -> None:
     assert counts["current"] == 0
 
     # Create some test data
-    freqtradebot.enter_positions()
+    freqtradebot.enter_positions(1)
     counts = rpc._rpc_count()
     assert counts["current"] == 1
 
@@ -1298,8 +1532,8 @@ def test_rpc_add_and_delete_lock(mocker, default_conf):
     pair = "ETH/BTC"
 
     rpc._rpc_add_lock(pair, datetime.now(UTC) + timedelta(minutes=4), "", "*")
-    rpc._rpc_add_lock(pair, datetime.now(UTC) + timedelta(minutes=5), "", "*")
-    rpc._rpc_add_lock(pair, datetime.now(UTC) + timedelta(minutes=10), "", "*")
+    rpc._rpc_add_lock(pair, datetime.now(UTC) + timedelta(minutes=20), "", "*")
+    rpc._rpc_add_lock(pair, datetime.now(UTC) + timedelta(minutes=50), "", "*")
 
     locks = rpc._rpc_locks()
     assert locks["lock_count"] == 3

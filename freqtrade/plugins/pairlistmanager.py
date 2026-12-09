@@ -1,6 +1,4 @@
-"""
-PairList manager class
-"""
+"""PairList manager class"""
 
 import logging
 from functools import partial
@@ -41,7 +39,7 @@ class PairListManager(LoggingMixin):
                 pairlistconfig=pairlist_handler_config,
                 pairlist_pos=len(self._pairlist_handlers),
             )
-            self._tickers_needed |= pairlist_handler.needstickers
+            self._tickers_needed = self._tickers_needed or pairlist_handler.needstickers
             self._pairlist_handlers.append(pairlist_handler)
 
         if not self._pairlist_handlers:
@@ -51,8 +49,8 @@ class PairListManager(LoggingMixin):
             invalid = ". ".join([p.name for p in self._pairlist_handlers if p.needstickers])
 
             raise OperationalException(
-                "Exchange does not support fetchTickers, therefore the following pairlists "
-                "cannot be used. Please edit your config and restart the bot.\n"
+                f"Exchange {self._exchange.name} does not support fetchTickers, therefore the "
+                "following pairlists cannot be used. Please edit your config and restart the bot.\n"
                 f"{invalid}."
             )
 
@@ -220,9 +218,7 @@ class PairListManager(LoggingMixin):
     def create_pair_list(
         self, pairs: list[str], timeframe: str | None = None
     ) -> ListPairsWithTimeframes:
-        """
-        Create list of pair tuples with (pair, timeframe)
-        """
+        """Create list of pair tuples with (pair, timeframe)"""
         return [
             (
                 pair,

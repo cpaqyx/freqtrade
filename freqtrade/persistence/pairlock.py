@@ -9,9 +9,7 @@ from freqtrade.persistence.base import ModelBase, SessionType
 
 
 class PairLock(ModelBase):
-    """
-    Pair Locks database model.
-    """
+    """Pair Locks database model."""
 
     __tablename__ = "pairlocks"
     session: ClassVar[SessionType]
@@ -28,6 +26,11 @@ class PairLock(ModelBase):
     lock_end_time: Mapped[datetime] = mapped_column(nullable=False, index=True)
 
     active: Mapped[bool] = mapped_column(nullable=False, default=True, index=True)
+
+    @property
+    def lock_end_time_utc(self) -> datetime:
+        """Lock end time with UTC timezoneinfo"""
+        return self.lock_end_time.replace(tzinfo=UTC)
 
     def __repr__(self) -> str:
         lock_time = self.lock_time.strftime(DATETIME_PRINT_FORMAT)

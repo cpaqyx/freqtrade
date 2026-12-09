@@ -1,6 +1,4 @@
-"""
-Price pair list filter
-"""
+"""Price pair list filter"""
 
 import logging
 
@@ -47,9 +45,7 @@ class PriceFilter(IPairList):
         return True
 
     def short_desc(self) -> str:
-        """
-        Short whitelist method description - used for startup-messages
-        """
+        """Short whitelist method description - used for startup-messages"""
         active_price_filters = []
         if self._low_price_ratio != 0:
             active_price_filters.append(f"below {self._low_price_ratio:.1%}")
@@ -155,21 +151,19 @@ class PriceFilter(IPairList):
                     return False
 
         # Perform min_price check.
-        if self._min_price != 0:
-            if price < self._min_price:
-                self.log_once(
-                    f"Removed {pair} from whitelist, because last price < {self._min_price:.8f}",
-                    logger.info,
-                )
-                return False
+        if self._min_price != 0 and price < self._min_price:
+            self.log_once(
+                f"Removed {pair} from whitelist, because last price < {self._min_price:.8f}",
+                logger.info,
+            )
+            return False
 
         # Perform max_price check.
-        if self._max_price != 0:
-            if price > self._max_price:
-                self.log_once(
-                    f"Removed {pair} from whitelist, because last price > {self._max_price:.8f}",
-                    logger.info,
-                )
-                return False
+        if self._max_price != 0 and price > self._max_price:
+            self.log_once(
+                f"Removed {pair} from whitelist, because last price > {self._max_price:.8f}",
+                logger.info,
+            )
+            return False
 
         return True

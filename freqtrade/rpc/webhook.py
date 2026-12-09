@@ -1,6 +1,4 @@
-"""
-This module manages webhook communication
-"""
+"""This module manages webhook communication"""
 
 import logging
 import time
@@ -42,7 +40,6 @@ class Webhook(RPCHandler):
         Cleanup pending module resources.
         This will do nothing for webhooks, they will simply not be called anymore
         """
-        pass
 
     def _get_value_dict(self, msg: RPCSendMsg) -> dict[str, Any] | None:
         whconfig = self._config["webhook"]
@@ -72,8 +69,10 @@ class Webhook(RPCHandler):
         elif msg["type"] in (
             RPCMessageType.PROTECTION_TRIGGER,
             RPCMessageType.PROTECTION_TRIGGER_GLOBAL,
+            RPCMessageType.LIQUIDATION_WARNING,
             RPCMessageType.WHITELIST,
             RPCMessageType.ANALYZED_DF,
+            RPCMessageType.FULL_ANALYZED_DF,
             RPCMessageType.NEW_CANDLE,
             RPCMessageType.STRATEGY_MSG,
         ):
@@ -82,9 +81,7 @@ class Webhook(RPCHandler):
         return valuedict
 
     def recursive_format(self, obj: dict | list | str, msg: RPCSendMsg):
-        """
-        Format the given object using the provided message.
-        """
+        """Format the given object using the provided message."""
         match obj:
             case dict():
                 return {k: self.recursive_format(v, msg) for k, v in obj.items()}

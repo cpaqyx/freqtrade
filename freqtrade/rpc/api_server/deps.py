@@ -5,8 +5,9 @@ from uuid import uuid4
 from fastapi import Depends, HTTPException
 
 from freqtrade.constants import Config
-from freqtrade.enums import RunMode
+from freqtrade.enums import TRADE_MODES, RunMode
 from freqtrade.persistence import Trade
+from freqtrade.persistence.custom_data import _CustomData
 from freqtrade.persistence.models import _request_id_ctx_var
 from freqtrade.rpc.api_server.webserver_bgwork import ApiBG
 from freqtrade.rpc.rpc import RPC, RPCException
@@ -30,6 +31,7 @@ async def get_rpc() -> AsyncIterator[RPC] | None:
             yield _rpc
         finally:
             Trade.session.remove()
+            _CustomData.session.remove()
             _request_id_ctx_var.reset(ctx_token)
 
     else:
@@ -45,9 +47,7 @@ def get_api_config() -> dict[str, Any]:
 
 
 def _generate_exchange_key(config: Config) -> str:
-    """
-    Exchange key - used for caching the exchange object.
-    """
+    """Exchange key - used for caching the exchange object."""
     return f"{config['exchange']['name']}_{config.get('trading_mode', 'spot')}"
 
 
@@ -68,4 +68,8 @@ def get_message_stream():
 def is_webserver_mode(config=Depends(get_config)):
     if config["runmode"] != RunMode.WEBSERVER:
         raise HTTPException(status_code=503, detail="Bot is not in the correct state.")
-    return None
+
+
+def is_trading_mode(config=Depends(get_config)):
+    if config["runmode"] not in TRADE_MODES:
+        raise HTTPException(status_code=503, detail="Bot is not in the correct state.")

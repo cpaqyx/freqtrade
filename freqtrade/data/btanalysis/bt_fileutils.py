@@ -1,16 +1,16 @@
-"""
-Helpers when analyzing backtest data
-"""
+"""Helpers when analyzing backtest data"""
 
 import logging
+import tempfile
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from copy import copy
 from datetime import UTC, datetime
 from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Any, Literal
 
-import numpy as np
 import pandas as pd
 
 from freqtrade.constants import LAST_BT_RESULT_FN
@@ -155,12 +155,16 @@ def load_backtest_metadata(filename: Path | str) -> dict[str, Any]:
         raise OperationalException("Unexpected error while loading backtest metadata.") from e
 
 
-def _normalize_filename(file_or_directory: Path | str, filename: Path | str | None) -> Path:
+def get_backtest_filename(
+    file_or_directory: Path | str, filename: Path | str | None = None
+) -> Path:
     """
-    Normalize the filename by ensuring it is a Path object.
-    :param file_or_directory: The directory or file to normalize.
-    :param filename: The filename to normalize.
-    :return: A Path object representing the normalized filename.
+    Resolve a backtest result directory / filename combination to the actual file.
+    :param file_or_directory: pathlib.Path object, or string pointing to the directory,
+        or absolute/relative path to the backtest results file.
+    :param filename: Optional filename to load from (if different from the main filename).
+        Only valid when loading from a directory.
+    :return: Path to the backtest result file - the latest one if no filename is given.
     """
     if isinstance(file_or_directory, str):
         file_or_directory = Path(file_or_directory)
@@ -187,7 +191,7 @@ def load_backtest_stats(
         Only valid when loading from a directory.
     :return: a dictionary containing the resulting file.
     """
-    fn = _normalize_filename(file_or_directory, filename)
+    fn = get_backtest_filename(file_or_directory, filename)
 
     if not fn.is_file():
         raise ValueError(f"File or directory {fn} does not exist.")
@@ -230,7 +234,7 @@ def _get_backtest_files(dirname: Path) -> list[Path]:
     # Get both json and zip files separately and combine the results
     json_files = dirname.glob("backtest-result-*-[0-9][0-9]*.json")
     zip_files = dirname.glob("backtest-result-*-[0-9][0-9]*.zip")
-    return list(reversed(sorted(list(json_files) + list(zip_files))))
+    return sorted(list(json_files) + list(zip_files), reverse=True)
 
 
 def _extract_backtest_result(filename: Path) -> list[BacktestHistoryEntryType]:
@@ -254,16 +258,12 @@ def _extract_backtest_result(filename: Path) -> list[BacktestHistoryEntryType]:
 
 
 def get_backtest_result(filename: Path) -> list[BacktestHistoryEntryType]:
-    """
-    Get backtest result read from metadata file
-    """
+    """Get backtest result read from metadata file"""
     return _extract_backtest_result(filename)
 
 
 def get_backtest_resultlist(dirname: Path) -> list[BacktestHistoryEntryType]:
-    """
-    Get list of backtest results read from metadata files
-    """
+    """Get list of backtest results read from metadata files"""
     return [
         result
         for filename in _get_backtest_files(dirname)
@@ -272,9 +272,7 @@ def get_backtest_resultlist(dirname: Path) -> list[BacktestHistoryEntryType]:
 
 
 def delete_backtest_result(file_abs: Path):
-    """
-    Delete backtest result file and corresponding metadata file.
-    """
+    """Delete backtest result file and corresponding metadata file."""
     # *.meta.json
     logger.info(f"Deleting backtest result file: {file_abs.name}")
 
@@ -299,17 +297,90 @@ def update_backtest_metadata(filename: Path, strategy: str, content: dict[str, A
 
 
 def get_backtest_market_change(filename: Path, include_ts: bool = True) -> pd.DataFrame:
-    """
-    Read backtest market change file.
-    """
+    """Read backtest market change file."""
     if filename.suffix == ".zip":
         data = load_file_from_zip(filename, f"{filename.stem}_market_change.feather")
         df = pd.read_feather(BytesIO(data))
     else:
         df = pd.read_feather(filename)
     if include_ts:
-        df.loc[:, "__date_ts"] = df.loc[:, "date"].astype(np.int64) // 1000 // 1000
+        df.loc[:, "__date_ts"] = df.loc[:, "date"].dt.as_unit("ms").astype("int64")
     return df
+
+
+def get_backtest_wallet_change(filename: Path, strategy_name: str) -> pd.DataFrame | None:
+    """
+    Read backtest wallet change file.
+    :param filename: Path to the backtest result zip file
+    :param strategy_name: Name of the strategy to load
+    :return: DataFrame with wallet change data
+    """
+    if filename.suffix != ".zip":
+        return None
+
+    try:
+        data = load_file_from_zip(filename, f"{filename.stem}_{strategy_name}_wallet.feather")
+        df = pd.read_feather(BytesIO(data))
+
+        df.loc[:, "__date_ts"] = df.loc[:, "date"].dt.as_unit("ms").astype("int64")
+        return df
+    except ValueError:
+        pass
+    return None
+
+
+def get_backtest_strategy_params(filename: Path, strategy_name: str) -> dict[str, Any]:
+    """
+    Read the parameter file stored for one strategy inside a backtest result zip.
+    :param filename: Path to the backtest result zip file
+    :param strategy_name: Name of the strategy to load the parameters for
+    :return: Content of the parameter file, or an empty dict if none can be loaded
+    """
+    from freqtrade.optimize.hyperopt_tools import HyperoptTools
+
+    if filename.suffix != ".zip":
+        return {}
+
+    params_file = f"{filename.stem}_{strategy_name}.json"
+    try:
+        data = load_file_from_zip(filename, params_file)
+    except ValueError:
+        return {}
+    try:
+        return HyperoptTools.load_params(data)
+    except ValueError as e:
+        logger.warning(f"Could not load parameters {params_file} from {filename}: {e}")
+        return {}
+
+
+@contextmanager
+def backtest_strategy_dir(filename: Path, strategy_name: str) -> Iterator[Path]:
+    """
+    Extract the strategy and its parameter file from a backtest result zip into a
+    temporary directory - which can then be used as `strategy_path`.
+    The archived filenames are kept, so the parameter file remains a sibling of the
+    strategy file, and is picked up by the strategy as usual.
+    :param filename: Path to the backtest result zip file
+    :param strategy_name: Name of the strategy to extract
+    :return: Context manager yielding the directory the strategy was extracted to.
+    :raises: ValueError if the zip does not contain this strategy.
+    """
+    if filename.suffix != ".zip":
+        raise ValueError(f"Backtest result {filename} does not contain strategies.")
+
+    strategy_file = f"{filename.stem}_{strategy_name}.py"
+    strategy_code = load_file_from_zip(filename, strategy_file)
+
+    with tempfile.TemporaryDirectory(prefix="ft_bt_strategy") as tmpdir:
+        directory = Path(tmpdir)
+        (directory / strategy_file).write_bytes(strategy_code)
+        try:
+            params_file = f"{filename.stem}_{strategy_name}.json"
+            (directory / params_file).write_bytes(load_file_from_zip(filename, params_file))
+        except ValueError:
+            logger.info(f"No parameters stored for {strategy_name} in {filename}.")
+
+        yield directory
 
 
 def find_existing_backtest_stats(
@@ -362,9 +433,7 @@ def find_existing_backtest_stats(
 
 
 def _load_backtest_data_df_compatibility(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Compatibility support for older backtest data.
-    """
+    """Compatibility support for older backtest data."""
     df["open_date"] = pd.to_datetime(df["open_date"], utc=True)
     df["close_date"] = pd.to_datetime(df["close_date"], utc=True)
     # Compatibility support for pre short Columns
@@ -448,7 +517,7 @@ def load_file_from_zip(zip_path: Path, filename: str) -> bytes:
                 with zipf.open(filename) as file:
                     return file.read()
             except KeyError:
-                logger.error(f"File {filename} not found in zip: {zip_path}")
+                # Not logged - callers decide whether a missing file is an error.
                 raise ValueError(f"File {filename} not found in zip: {zip_path}") from None
     except FileNotFoundError:
         raise ValueError(f"Zip file {zip_path} not found.")
@@ -473,7 +542,7 @@ def load_backtest_analysis_data(
     """
     import joblib
 
-    zip_path = _normalize_filename(file_or_directory, filename)
+    zip_path = get_backtest_filename(file_or_directory, filename)
 
     if zip_path.suffix == ".zip":
         # Load from zip file
@@ -503,16 +572,21 @@ def load_backtest_analysis_data(
             return None
 
 
-def trade_list_to_dataframe(trades: list[Trade] | list[LocalTrade]) -> pd.DataFrame:
+def trade_list_to_dataframe(
+    trades: list[Trade] | list[LocalTrade], *, minified: bool = True
+) -> pd.DataFrame:
     """
     Convert list of Trade objects to pandas Dataframe
     :param trades: List of trade objects
+    :param minified: Whether to use minified version of trade JSON
     :return: Dataframe with BT_DATA_COLUMNS
     """
-    df = pd.DataFrame.from_records([t.to_json(True) for t in trades], columns=BT_DATA_COLUMNS)
+    df = pd.DataFrame.from_records([t.to_json(minified) for t in trades], columns=BT_DATA_COLUMNS)
     if len(df) > 0:
-        df["close_date"] = pd.to_datetime(df["close_timestamp"], unit="ms", utc=True)
-        df["open_date"] = pd.to_datetime(df["open_timestamp"], unit="ms", utc=True)
+        df["close_date"] = pd.to_datetime(df["close_timestamp"], unit="ms", utc=True).dt.as_unit(
+            "ms"
+        )
+        df["open_date"] = pd.to_datetime(df["open_timestamp"], unit="ms", utc=True).dt.as_unit("ms")
         df["close_rate"] = df["close_rate"].astype("float64")
     return df
 

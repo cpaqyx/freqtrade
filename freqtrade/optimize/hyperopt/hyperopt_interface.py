@@ -6,7 +6,6 @@ This module defines the interface to apply for hyperopt
 import logging
 import math
 from abc import ABC
-from typing import TypeAlias
 
 from optuna.samplers import BaseSampler
 
@@ -19,7 +18,7 @@ from freqtrade.strategy import IStrategy
 
 logger = logging.getLogger(__name__)
 
-EstimatorType: TypeAlias = BaseSampler | str
+type EstimatorType = BaseSampler | str
 
 
 class IHyperOpt(ABC):
@@ -158,9 +157,7 @@ class IHyperOpt(ABC):
         ]
 
     def generate_trailing_params(self, params: dict) -> dict:
-        """
-        Create dict with trailing stop parameters.
-        """
+        """Create dict with trailing stop parameters."""
         return {
             "trailing_stop": params["trailing_stop"],
             "trailing_stop_positive": params["trailing_stop_positive"],

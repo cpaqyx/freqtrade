@@ -22,7 +22,9 @@ options:
   -i, --timeframe TIMEFRAME
                         Specify timeframe (`1m`, `5m`, `30m`, `1h`, `1d`).
   --timerange TIMERANGE
-                        Specify what timerange of data to use.
+                        Limit action to a specific timerange. Format:
+                        (`yyyymmdd` or `yyyymmddThhmm` - e.g.
+                        `20240101-20240201T1200`).
   --data-format-ohlcv {json,jsongz,feather,parquet}
                         Storage format for downloaded candle (OHLCV) data.
                         (default: `feather`).
@@ -41,7 +43,9 @@ options:
                         functions.
   --eps, --enable-position-stacking
                         Allow buying the same pair multiple times (position
-                        stacking).
+                        stacking). Only applicable to backtesting and
+                        hyperopt. Results archived by this cannot be
+                        reproduced in dry/live trading.
   --enable-protections, --enableprotections
                         Enable protections for backtesting. Will slow
                         backtesting down by a considerable amount, but will

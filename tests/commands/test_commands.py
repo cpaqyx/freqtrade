@@ -83,6 +83,30 @@ def test_setup_utils_configuration():
     assert config["dry_run"] is False
 
 
+def test_setup_utils_configuration_download_convert_flag():
+    args = [
+        "download-data",
+        "--exchange",
+        "kraken",
+        "--pairs",
+        "ETH/USDT",
+        "--dl-trades",
+        "--convert",
+        "-t",
+        "1m",
+        "--timerange",
+        "20260101-",
+        "--config",
+        "tests/testdata/testconfigs/main_test_config.json",
+    ]
+
+    config = setup_utils_configuration(get_args(args), RunMode.UTIL_EXCHANGE)
+
+    assert config["download_trades"] is True
+    assert config["convert_trades"] is True
+    assert config["timeframes"] == ["1m"]
+
+
 def test_start_trading_fail(mocker, caplog):
     mocker.patch("freqtrade.worker.Worker.run", MagicMock(side_effect=OperationalException))
 
@@ -147,7 +171,7 @@ def test_list_exchanges(capsys):
     assert re.search(r"All exchanges supported by the ccxt library.*", captured.out)
     assert re.search(r".*binance.*", captured.out)
     assert re.search(r".*bingx.*", captured.out)
-    assert re.search(r".*bitmex.*", captured.out)
+    assert re.search(r".*poloniex.*", captured.out)
 
     # Test with --one-column --all
     args = [
@@ -160,7 +184,7 @@ def test_list_exchanges(capsys):
     captured = capsys.readouterr()
     assert re.search(r"^binance$", captured.out, re.MULTILINE)
     assert re.search(r"^bingx$", captured.out, re.MULTILINE)
-    assert re.search(r"^bitmex$", captured.out, re.MULTILINE)
+    assert re.search(r"^poloniex$", captured.out, re.MULTILINE)
 
     # Only dex
     args = [
@@ -186,7 +210,8 @@ def test_list_exchanges(capsys):
     captured = capsys.readouterr()
     assert re.search(r"Exchanges available for Freqtrade.*", captured.out)
     assert re.search(r".*binance.*", captured.out)
-    assert not re.search(r".*kraken.*", captured.out)
+    assert re.search(r"\bkrakenfutures\b", captured.out)
+    assert not re.search(r"\bmyokx\b", captured.out)
 
 
 def test_list_timeframes(mocker, capsys):
@@ -786,6 +811,24 @@ def test_download_and_install_ui(mocker, tmp_path):
     assert read_ui_version(folder) == "22"
 
 
+@pytest.mark.parametrize("dangerous_path", ["../../dangerous.txt", "/etc/passwd", "../foo"])
+def test_download_and_install_ui_dangerous_paths(mocker, tmp_path, dangerous_path):
+    requests_mock = MagicMock()
+    file_like_object = BytesIO()
+    with ZipFile(file_like_object, mode="w") as zipfile:
+        zipfile.writestr(dangerous_path, "content")
+    file_like_object.seek(0)
+    requests_mock.content = file_like_object.read()
+
+    mocker.patch("freqtrade.commands.deploy_ui.requests.get", return_value=requests_mock)
+
+    folder = tmp_path / "uitests_dl_dangerous"
+    folder.mkdir(exist_ok=True)
+
+    with pytest.raises(OperationalException, match="Dangerous path in zipfile"):
+        download_and_install_ui(folder, "http://whatever.xxx/download/file.zip", "22")
+
+
 def test_get_ui_download_url(mocker):
     response = MagicMock()
     responses = [
@@ -853,7 +896,7 @@ def test_get_ui_download_url_direct(mocker):
     assert last_version == "0.0.1"
     assert x == "http://download1.zip"
 
-    with pytest.raises(ValueError, match=r"UI-Version not found\."):
+    with pytest.raises(OperationalException, match=r"UI-Version not found\."):
         x, last_version = get_ui_download_url("0.0.3", False)
 
 
@@ -999,7 +1042,7 @@ def test_download_data_all_pairs(mocker, markets):
     pargs = get_args(args)
     pargs["config"] = None
     start_download_data(pargs)
-    expected = set(["BTC/USDT", "ETH/USDT", "XRP/USDT", "NEO/USDT", "TKN/USDT"])
+    expected = {"BTC/USDT", "ETH/USDT", "XRP/USDT", "NEO/USDT", "TKN/USDT"}
     assert set(dl_mock.call_args_list[0][1]["pairs"]) == expected
     assert dl_mock.call_count == 1
 
@@ -1015,7 +1058,7 @@ def test_download_data_all_pairs(mocker, markets):
     pargs = get_args(args)
     pargs["config"] = None
     start_download_data(pargs)
-    expected = set(["BTC/USDT", "ETH/USDT", "LTC/USDT", "XRP/USDT", "NEO/USDT", "TKN/USDT"])
+    expected = {"BTC/USDT", "ETH/USDT", "LTC/USDT", "XRP/USDT", "NEO/USDT", "TKN/USDT"}
     assert set(dl_mock.call_args_list[0][1]["pairs"]) == expected
 
 
@@ -1635,11 +1678,8 @@ def test_hyperopt_list(mocker, capsys, caplog, tmp_path):
     assert csv_file.is_file()
     line = csv_file.read_text()
     assert (
-        'Best,1,2,-1.25%,-1.2222,-0.00125625,BTC,-2.51,"3,930.0 m",-0.00125625,23.00%,0.43662'
-        in line
-        or "Best,1,2,-1.25%,-1.2222,-0.00125625,BTC,-2.51,2 days 17:30:00,2,0,-0.00125625,23.00%,"
-        "0.43662"
-        in line
+        'Best,1,2,-1.25%,-1.2222,-0.00125625,BTC,-2.51,"2 days, 17:30:00",2,0,-0.00125625,23.00%,'
+        "0.43662" in line
     )
     csv_file.unlink()
 
@@ -1804,7 +1844,9 @@ def test_start_list_data(testdatadir, capsys):
     assert "Found 6 pair / timeframe combinations." in captured.out
     assert re.search(r".*Pair.*Timeframe.*Type.*\n", captured.out)
     assert re.search(r"\n.* XRP/USDT:USDT .* 5m, 1h .* futures |\n", captured.out)
-    assert re.search(r"\n.* XRP/USDT:USDT .* 1h, 8h .* mark |\n", captured.out)
+    assert re.search(r"\n.* XRP/USDT:USDT .* 1h.* mark |\n", captured.out)
+    assert re.search(r"\n.* XRP/USDT:USDT .* 1h.* funding_rate |\n", captured.out)
+    assert re.search(r"\n.* UNITTEST/USDT:USDT .* 1h.* funding_rate |\n", captured.out)
 
     args = [
         "list-data",
@@ -1980,6 +2022,75 @@ def test_backtesting_show(mocker, testdatadir, capsys):
     assert "Pairs for Strategy" in out
 
 
+def test_backtesting_show_params(mocker, tmp_path, user_dir, capsys, caplog):
+    from freqtrade.optimize.optimize_reports import store_backtest_results
+
+    mocker.patch("freqtrade.optimize.optimize_reports.show_backtest_results")
+    strategy_dir = user_dir / "strategies"
+    strategy_dir.mkdir(parents=True)
+    strategy_file = strategy_dir / "strategy_test_v3.py"
+    shutil.copy(
+        Path(__file__).parent.parent / "strategy" / "strats" / "strategy_test_v3.py", strategy_file
+    )
+    params_file = strategy_file.with_suffix(".json")
+
+    store_backtest_results(
+        {"exportdirectory": tmp_path, "original_config": {}},
+        {"metadata": {}, "strategy": {"StrategyTestV3": {}}, "strategy_comparison": []},
+        "2024_01_01_15_05_25",
+        strategy_files={"StrategyTestV3": str(strategy_file)},
+        strategy_params={"StrategyTestV3": {"buy": {"buy_rsi": 21}}},
+    )
+
+    args = ["backtesting-show", "--export-directory", str(tmp_path)]
+    pargs = get_args(args)
+    pargs["config"] = None
+    start_backtesting_show(pargs)
+
+    out, _err = capsys.readouterr()
+    # Parameters are only shown when asked for
+    assert "STRATEGY PARAMETERS FOR" not in out
+
+    pargs = get_args([*args, "--show-params"])
+    pargs["config"] = None
+    start_backtesting_show(pargs)
+
+    out, _err = capsys.readouterr()
+    assert "STRATEGY PARAMETERS FOR" in out
+    assert "buy_rsi" in out
+    # and only written to disk when asked for
+    assert not params_file.exists()
+
+    pargs = get_args([*args, "--export-params"])
+    pargs["config"] = None
+    start_backtesting_show(pargs)
+
+    exported = json.loads(params_file.read_text())
+    assert exported["strategy_name"] == "StrategyTestV3"
+    assert exported["params"] == {"buy": {"buy_rsi": 21}}
+    assert exported["ft_stratparam_v"] == 1
+
+    # A result without stored parameters says so, instead of showing nothing
+    params_file.unlink()
+    no_params_dir = tmp_path / "no_params"
+    no_params_dir.mkdir()
+    store_backtest_results(
+        {"exportdirectory": no_params_dir, "original_config": {}},
+        {"metadata": {}, "strategy": {"StrategyTestV3": {}}, "strategy_comparison": []},
+        "2024_01_01_15_05_25",
+        strategy_files={"StrategyTestV3": str(strategy_file)},
+    )
+    pargs = get_args(
+        ["backtesting-show", "--export-directory", str(no_params_dir), "--show-params"]
+    )
+    pargs["config"] = None
+    start_backtesting_show(pargs)
+
+    out, _err = capsys.readouterr()
+    assert "STRATEGY PARAMETERS FOR" not in out
+    assert log_has("No parameters stored for StrategyTestV3.", caplog)
+
+
 def test_start_convert_db(fee, tmp_path):
     db_src_file = tmp_path / "db.sqlite"
     db_from = f"sqlite:///{db_src_file}"
@@ -2024,7 +2135,7 @@ def test_start_strategy_updater(mocker, tmp_path):
     pargs["config"] = None
     start_strategy_update(pargs)
     # Number of strategies in the test directory
-    assert sc_mock.call_count == 12
+    assert sc_mock.call_count == 13
 
     sc_mock.reset_mock()
     args = [

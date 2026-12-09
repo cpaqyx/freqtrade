@@ -126,9 +126,7 @@ def test_load_data_startup_candles(mocker, testdatadir) -> None:
 def test_load_data_with_new_pair_1min(
     ohlcv_history, mocker, caplog, default_conf, tmp_path, candle_type
 ) -> None:
-    """
-    Test load_pair_history() with 1 min timeframe
-    """
+    """Test load_pair_history() with 1 min timeframe"""
     exchange = get_patched_exchange(mocker, default_conf)
     mocker.patch.object(exchange, "get_historic_ohlcv", return_value=ohlcv_history)
     file = tmp_path / "MEME_BTC-1m.feather"
@@ -232,8 +230,8 @@ def test_load_cached_data_for_updating(testdatadir) -> None:
         "UNITTEST/BTC", "1m", timerange, data_handler, CandleType.SPOT
     )
     assert not data.empty
-    # Last candle was removed - so 1 candle overlap
-    assert start_ts == test_data[-1][0] - 60 * 1000
+    # Last candle is kept - and downloaded again
+    assert start_ts == test_data[-1][0]
     assert end_ts is None
 
     # timeframe starts earlier than the cached data - prepending
@@ -242,29 +240,29 @@ def test_load_cached_data_for_updating(testdatadir) -> None:
     data, start_ts, end_ts = _load_cached_data_for_updating(
         "UNITTEST/BTC", "1m", timerange, data_handler, CandleType.SPOT, True
     )
-    assert_frame_equal(data, test_data_df.iloc[:-1])
+    assert_frame_equal(data, test_data_df)
     assert start_ts == test_data[0][0] - 1000
     assert end_ts == test_data[0][0]
 
     # timeframe starts in the center of the cached data
-    # should return the cached data w/o the last item
+    # should return the full cached data
     timerange = TimeRange("date", None, test_data[0][0] / 1000 + 1, 0)
     data, start_ts, end_ts = _load_cached_data_for_updating(
         "UNITTEST/BTC", "1m", timerange, data_handler, CandleType.SPOT
     )
 
-    assert_frame_equal(data, test_data_df.iloc[:-1])
-    assert test_data[-2][0] <= start_ts < test_data[-1][0]
+    assert_frame_equal(data, test_data_df)
+    assert start_ts == test_data[-1][0]
     assert end_ts is None
 
     # timeframe starts after the cached data
-    # should return the cached data w/o the last item
+    # should return the full cached data
     timerange = TimeRange("date", None, test_data[-1][0] / 1000 + 100, 0)
     data, start_ts, end_ts = _load_cached_data_for_updating(
         "UNITTEST/BTC", "1m", timerange, data_handler, CandleType.SPOT
     )
-    assert_frame_equal(data, test_data_df.iloc[:-1])
-    assert test_data[-2][0] <= start_ts < test_data[-1][0]
+    assert_frame_equal(data, test_data_df)
+    assert start_ts == test_data[-1][0]
     assert end_ts is None
 
     # no datafile exist
@@ -534,18 +532,19 @@ def test_validate_backtest_data(default_conf, mocker, caplog, testdatadir) -> No
 
 
 @pytest.mark.parametrize(
-    "trademode,callcount",
+    "trademode,callcount, callcount_parallel",
     [
-        ("spot", 4),
-        ("margin", 4),
-        ("futures", 8),  # Called 8 times - 4 normal, 2 funding and 2 mark/index calls
+        ("spot", 4, 2),
+        ("margin", 4, 2),
+        ("futures", 8, 4),  # Called 8 times - 4 normal, 2 funding and 2 mark/index calls
     ],
 )
 def test_refresh_backtest_ohlcv_data(
-    mocker, default_conf, markets, caplog, testdatadir, trademode, callcount
+    mocker, default_conf, markets, caplog, testdatadir, trademode, callcount, callcount_parallel
 ):
     caplog.set_level(logging.DEBUG)
     dl_mock = mocker.patch("freqtrade.data.history.history_utils._download_pair_history")
+    mocker.patch(f"{EXMS}.verify_candle_type_support", MagicMock())
 
     def parallel_mock(pairs, timeframe, candle_type, **kwargs):
         return {(pair, timeframe, candle_type): DataFrame() for pair in pairs}
@@ -573,14 +572,15 @@ def test_refresh_backtest_ohlcv_data(
     )
 
     # Called once per timeframe (as we return an empty dataframe)
-    assert parallel_mock.call_count == 2
+    # called twice for spot/margin and 4 times for futures
+    assert parallel_mock.call_count == callcount_parallel
     assert dl_mock.call_count == callcount
     assert dl_mock.call_args[1]["timerange"].starttype == "date"
 
     assert log_has_re(r"Downloading pair ETH/BTC, .* interval 1m\.", caplog)
     if trademode == "futures":
-        assert log_has_re(r"Downloading pair ETH/BTC, funding_rate, interval 8h\.", caplog)
-        assert log_has_re(r"Downloading pair ETH/BTC, mark, interval 4h\.", caplog)
+        assert log_has_re(r"Downloading pair ETH/BTC, funding_rate, interval 1h\.", caplog)
+        assert log_has_re(r"Downloading pair ETH/BTC, mark, interval 1h\.", caplog)
 
     # Test with only one pair - no parallel download should happen 1 pair/timeframe combination
     # doesn't justify parallelization
@@ -598,6 +598,62 @@ def test_refresh_backtest_ohlcv_data(
         trading_mode=trademode,
     )
     assert parallel_mock.call_count == 0
+
+    if trademode == "futures":
+        dl_mock.reset_mock()
+        refresh_backtest_ohlcv_data(
+            exchange=ex,
+            pairs=[
+                "ETH/BTC",
+            ],
+            timeframes=["5m", "1h"],
+            datadir=testdatadir,
+            timerange=timerange,
+            erase=False,
+            trading_mode=trademode,
+            no_parallel_download=True,
+            candle_types=["premiumIndex", "funding_rate"],
+        )
+        assert parallel_mock.call_count == 0
+        assert dl_mock.call_count == 3  # 2 timeframes premiumIndex + 1x funding_rate
+
+        # Open interest is opt-in and downloaded for the timeframes the user asked for
+        dl_mock.reset_mock()
+        refresh_backtest_ohlcv_data(
+            exchange=ex,
+            pairs=[
+                "ETH/BTC",
+            ],
+            timeframes=["5m", "1h"],
+            datadir=testdatadir,
+            timerange=timerange,
+            erase=False,
+            trading_mode=trademode,
+            no_parallel_download=True,
+            candle_types=["open_interest"],
+        )
+        assert parallel_mock.call_count == 0
+        assert dl_mock.call_count == 2  # 2 timeframes open_interest
+        assert [c[1]["candle_type"] for c in dl_mock.call_args_list] == [
+            CandleType.OPEN_INTEREST,
+            CandleType.OPEN_INTEREST,
+        ]
+
+        # ... and is not part of the default futures download
+        dl_mock.reset_mock()
+        refresh_backtest_ohlcv_data(
+            exchange=ex,
+            pairs=[
+                "ETH/BTC",
+            ],
+            timeframes=["5m"],
+            datadir=testdatadir,
+            timerange=timerange,
+            erase=False,
+            trading_mode=trademode,
+            no_parallel_download=True,
+        )
+        assert CandleType.OPEN_INTEREST not in [c[1]["candle_type"] for c in dl_mock.call_args_list]
 
 
 def test_download_data_no_markets(mocker, default_conf, caplog, testdatadir):
@@ -810,9 +866,7 @@ def test_download_all_pairs_history_parallel(mocker, default_conf_usdt):
 
 
 def test_download_pair_history_with_pair_candles(mocker, default_conf, tmp_path, caplog) -> None:
-    """
-    Test _download_pair_history with pair_candles parameter (parallel method).
-    """
+    """Test _download_pair_history with pair_candles parameter (parallel method)."""
     exchange = get_patched_exchange(mocker, default_conf)
 
     # Create test data for existing cached data

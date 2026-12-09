@@ -1,6 +1,4 @@
-"""
-This module loads custom exchanges
-"""
+"""This module loads custom exchanges"""
 
 import logging
 from inspect import isclass
@@ -16,9 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 class ExchangeResolver(IResolver):
-    """
-    This class contains all the logic to load a custom exchange class
-    """
+    """This class contains all the logic to load a custom exchange class"""
 
     object_type = Exchange
 
@@ -52,7 +48,8 @@ class ExchangeResolver(IResolver):
             )
         except ImportError:
             logger.info(
-                f"No {exchange_name} specific subclass found. Using the generic class instead."
+                f"No {exchange_name} specific subclass found. "
+                "Using the generic exchange class instead."
             )
         if not exchange:
             exchange = Exchange(
@@ -76,7 +73,7 @@ class ExchangeResolver(IResolver):
 
             exchange = ex_class(**kwargs)
             if exchange:
-                logger.info(f"Using resolved exchange '{exchange_name}'...")
+                logger.info(f"Using resolved exchange class '{exchange_name}' ...")
                 return exchange
         except AttributeError:
             # Pass and raise ImportError instead

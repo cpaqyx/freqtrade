@@ -22,29 +22,24 @@ class LowProfitPairs(IProtection):
         self._only_per_side = protection_config.get("only_per_side", False)
 
     def short_desc(self) -> str:
-        """
-        Short method description - used for startup-messages
-        """
+        """Short method description - used for startup-messages"""
         return (
             f"{self.name} - Low Profit Protection, locks pairs with "
             f"profit < {self._required_profit} within {self.lookback_period_str}."
         )
 
-    def _reason(self, profit: float) -> str:
-        """
-        LockReason to use
-        """
+    def _reason(self, profit: float, side: LongShort) -> str:
+        """LockReason to use"""
+        side_str = f" for {side} trades" if self._only_per_side else ""
         return (
-            f"{profit} < {self._required_profit} in {self.lookback_period_str}, "
+            f"{profit} < {self._required_profit} in {self.lookback_period_str}{side_str}, "
             f"locking {self.unlock_reason_time_element}."
         )
 
     def _low_profit(
         self, date_now: datetime, pair: str, side: LongShort
     ) -> ProtectionReturn | None:
-        """
-        Evaluate recent trades for pair
-        """
+        """Evaluate recent trades for pair"""
         look_back_until = date_now - timedelta(minutes=self._lookback_period)
         # filters = [
         #     Trade.is_open.is_(False),
@@ -54,34 +49,38 @@ class LowProfitPairs(IProtection):
         #     filters.append(Trade.pair == pair)
 
         trades = Trade.get_trades_proxy(pair=pair, is_open=False, close_date=look_back_until)
+        trades_to_consider = [
+            trade
+            for trade in trades
+            if ((not self._only_per_side) or (trade.trade_direction == side))
+        ]
         # trades = Trade.get_trades(filters).all()
-        if len(trades) < self._trade_limit:
+        if not trades_to_consider or (len(trades_to_consider) < self._trade_limit):
             # Not enough trades in the relevant period
             return None
 
-        profit = sum(
-            trade.close_profit
-            for trade in trades
-            if trade.close_profit and (not self._only_per_side or trade.trade_direction == side)
-        )
+        profit = sum(trade.close_profit for trade in trades_to_consider if trade.close_profit)
         if profit < self._required_profit:
+            side_str = f" ({side} trades)" if self._only_per_side else ""
             self.log_once(
-                f"Trading for {pair} stopped due to {profit:.2f} < {self._required_profit} "
-                f"within {self._lookback_period} minutes.",
+                f"Trading for {pair}{side_str} stopped due to {profit:.2f} < "
+                f"{self._required_profit} within {self._lookback_period} minutes.",
                 logger.info,
             )
-            until = self.calculate_lock_end(trades)
+            until = self.calculate_lock_end(trades_to_consider)
 
             return ProtectionReturn(
                 lock=True,
                 until=until,
-                reason=self._reason(profit),
+                reason=self._reason(profit, side),
                 lock_side=(side if self._only_per_side else "*"),
             )
 
         return None
 
-    def global_stop(self, date_now: datetime, side: LongShort) -> ProtectionReturn | None:
+    def global_stop(
+        self, date_now: datetime, side: LongShort, starting_balance: float
+    ) -> ProtectionReturn | None:
         """
         Stops trading (position entering) for all pairs
         This must evaluate to true for the whole period of the "cooldown period".
@@ -91,7 +90,7 @@ class LowProfitPairs(IProtection):
         return None
 
     def stop_per_pair(
-        self, pair: str, date_now: datetime, side: LongShort
+        self, pair: str, date_now: datetime, side: LongShort, starting_balance: float
     ) -> ProtectionReturn | None:
         """
         Stops trading (position entering) for this pair

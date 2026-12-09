@@ -4,7 +4,7 @@ import sys
 from typing import Any
 
 from freqtrade.enums import RunMode
-from freqtrade.exceptions import ConfigurationError, OperationalException
+from freqtrade.exceptions import ConfigurationError, DependencyException, OperationalException
 
 
 logger = logging.getLogger(__name__)
@@ -38,13 +38,15 @@ def start_list_exchanges(args: dict[str, Any]) -> None:
         else:
             available_exchanges = [e for e in available_exchanges if e["valid"] is not False]
             title = f"Exchanges available for Freqtrade ({len(available_exchanges)} exchanges):"
-
+        show_fut_reasons = args.get("list_exchanges_futures_options", False)
         table = Table(title=title)
 
         table.add_column("Exchange Name")
         table.add_column("Class Name")
         table.add_column("Markets")
         table.add_column("Reason")
+        if show_fut_reasons:
+            table.add_column("Futures Reason")
 
         trading_mode = args.get("trading_mode", None)
         dex_only = args.get("dex_exchanges", False)
@@ -78,12 +80,14 @@ def start_list_exchanges(args: dict[str, Any]) -> None:
             if exchange["dex"]:
                 trade_modes = Text("DEX: ") + trade_modes
                 trade_modes.stylize("bold", 0, 3)
+            futcol = [] if not show_fut_reasons else [exchange["comment_futures"]]
 
             table.add_row(
                 name,
                 classname,
                 trade_modes,
                 exchange["comment"],
+                *futcol,
                 style=None if exchange["valid"] else "red",
             )
             # table.add_row(*[exchange[header] for header in headers])
@@ -132,20 +136,18 @@ def _print_objs_tabular(objs: list, print_colorized: bool) -> None:
             )
     table = Table()
 
-    for header in objs_to_print[0].keys():
+    for header in objs_to_print[0]:
         table.add_column(header.capitalize(), justify="right")
 
     for row in objs_to_print:
-        table.add_row(*[row[header] for header in objs_to_print[0].keys()])
+        table.add_row(*[row[header] for header in objs_to_print[0]])
 
     console = get_rich_console(color_system="auto" if print_colorized else None)
     console.print(table)
 
 
 def start_list_strategies(args: dict[str, Any]) -> None:
-    """
-    Print files with Strategy custom classes available in the directory
-    """
+    """Print files with Strategy custom classes available in the directory"""
     from freqtrade.configuration import setup_utils_configuration
     from freqtrade.resolvers import StrategyResolver
     from freqtrade.strategy.hyper import detect_all_parameters
@@ -162,7 +164,14 @@ def start_list_strategies(args: dict[str, Any]) -> None:
     strategy_objs = sorted(strategy_objs, key=lambda x: x["name"])
     for obj in strategy_objs:
         if obj["class"]:
-            obj["hyperoptable"] = detect_all_parameters(obj["class"])
+            try:
+                obj["hyperoptable"] = detect_all_parameters(obj["class"])
+            except DependencyException as e:
+                logger.warning(
+                    f"Cannot detect hyperoptable parameters for strategy {obj['name']}. Reason: {e}"
+                )
+                obj["hyperoptable"] = {}
+
         else:
             obj["hyperoptable"] = {}
 
@@ -173,9 +182,7 @@ def start_list_strategies(args: dict[str, Any]) -> None:
 
 
 def start_list_freqAI_models(args: dict[str, Any]) -> None:
-    """
-    Print files with FreqAI models custom classes available in the directory
-    """
+    """Print files with FreqAI models custom classes available in the directory"""
     from freqtrade.configuration import setup_utils_configuration
     from freqtrade.resolvers.freqaimodel_resolver import FreqaiModelResolver
 
@@ -191,9 +198,7 @@ def start_list_freqAI_models(args: dict[str, Any]) -> None:
 
 
 def start_list_hyperopt_loss_functions(args: dict[str, Any]) -> None:
-    """
-    Print files with FreqAI models custom classes available in the directory
-    """
+    """Print files with FreqAI models custom classes available in the directory"""
     from freqtrade.configuration import setup_utils_configuration
     from freqtrade.resolvers.hyperopt_resolver import HyperOptLossResolver
 
@@ -209,9 +214,7 @@ def start_list_hyperopt_loss_functions(args: dict[str, Any]) -> None:
 
 
 def start_list_timeframes(args: dict[str, Any]) -> None:
-    """
-    Print timeframes available on Exchange
-    """
+    """Print timeframes available on Exchange"""
     from freqtrade.configuration import setup_utils_configuration
     from freqtrade.resolvers import ExchangeResolver
 
@@ -363,9 +366,7 @@ def start_list_markets(args: dict[str, Any], pairs_only: bool = False) -> None:
 
 
 def start_show_trades(args: dict[str, Any]) -> None:
-    """
-    Show trades
-    """
+    """Show trades"""
     import json
 
     from freqtrade.configuration import setup_utils_configuration
@@ -382,7 +383,7 @@ def start_show_trades(args: dict[str, Any]) -> None:
     tfilter = []
 
     if config.get("trade_ids"):
-        tfilter.append(Trade.id.in_(config["trade_ids"]))
+        tfilter.append(Trade.id.in_(int(tid) for tid in config["trade_ids"]))
 
     trades = Trade.get_trades(tfilter).all()
     logger.info(f"Printing {len(trades)} Trades: ")

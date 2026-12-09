@@ -34,6 +34,7 @@ from freqtrade.misc import remove_entry_exit_signals
 from freqtrade.persistence import Order, PairLocks, Trade
 from freqtrade.strategy.hyper import HyperStrategyMixin
 from freqtrade.strategy.informative_decorator import (
+    InformativeCache,
     InformativeData,
     PopulateIndicators,
     _create_and_merge_informative_pair,
@@ -153,6 +154,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         self.config = config
         # Dict to determine if analysis is necessary
         self.__last_candle_seen_per_pair: dict[str, datetime] = {}
+        self._ft_informative_cache: InformativeCache | None = None
         super().__init__(config)
 
         # Gather informative pairs from @informative-decorated methods.
@@ -175,6 +177,11 @@ class IStrategy(ABC, HyperStrategyMixin):
                 if not informative_data.candle_type:
                     informative_data.candle_type = config["candle_type_def"]
                 self._ft_informative.append((informative_data, cls_method))
+
+        if config.get("runmode") in (RunMode.DRY_RUN, RunMode.LIVE) and any(
+            inf_data.cache for inf_data, _ in self._ft_informative
+        ):
+            self._ft_informative_cache = InformativeCache(maxsize=500)
 
     def load_freqAI_model(self) -> None:
         if self.config.get("freqai", {}).get("enabled", False):
@@ -219,10 +226,9 @@ class IStrategy(ABC, HyperStrategyMixin):
         self.ft_load_hyper_params(self.config.get("runmode") == RunMode.HYPEROPT)
 
     def ft_bot_cleanup(self) -> None:
-        """
-        Clean up FreqAI and child threads
-        """
-        self.freqai.shutdown()
+        """Clean up FreqAI and child threads"""
+        if getattr(self, "freqai", None):
+            self.freqai.shutdown()
 
     @abstractmethod
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
@@ -276,7 +282,6 @@ class IStrategy(ABC, HyperStrategyMixin):
         Called only once after bot instantiation.
         :param **kwargs: Ensure to keep this here so updates to this won't break your strategy.
         """
-        pass
 
     def bot_loop_start(self, current_time: datetime, **kwargs) -> None:
         """
@@ -286,14 +291,11 @@ class IStrategy(ABC, HyperStrategyMixin):
         :param current_time: datetime object, containing the current datetime
         :param **kwargs: Ensure to keep this here so updates to this won't break your strategy.
         """
-        pass
 
     def check_buy_timeout(
         self, pair: str, trade: Trade, order: Order, current_time: datetime, **kwargs
     ) -> bool:
-        """
-        DEPRECATED: Please use `check_entry_timeout` instead.
-        """
+        """DEPRECATED: Please use `check_entry_timeout` instead."""
         return False
 
     def check_entry_timeout(
@@ -322,9 +324,7 @@ class IStrategy(ABC, HyperStrategyMixin):
     def check_sell_timeout(
         self, pair: str, trade: Trade, order: Order, current_time: datetime, **kwargs
     ) -> bool:
-        """
-        DEPRECATED: Please use `check_exit_timeout` instead.
-        """
+        """DEPRECATED: Please use `check_exit_timeout` instead."""
         return False
 
     def check_exit_timeout(
@@ -363,11 +363,11 @@ class IStrategy(ABC, HyperStrategyMixin):
         **kwargs,
     ) -> bool:
         """
-        Called right before placing a entry order.
+        Called right before placing an entry order.
         Timing for this function is critical, so avoid doing heavy computations or
         network requests in this method.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns True (always confirming).
 
@@ -403,7 +403,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         Timing for this function is critical, so avoid doing heavy computations or
         network requests in this method.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns True (always confirming).
 
@@ -436,7 +436,6 @@ class IStrategy(ABC, HyperStrategyMixin):
         :param current_time: datetime object, containing the current datetime
         :param **kwargs: Ensure to keep this here so updates to this won't break your strategy.
         """
-        pass
 
     def custom_stoploss(
         self,
@@ -453,7 +452,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         e.g. returning -0.05 would create a stoploss 5% below current_rate.
         The custom stoploss can never be below self.stoploss, which serves as a hard maximum loss.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns the initial stoploss value.
         Only called when use_custom_stoploss is set to True.
@@ -511,7 +510,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         """
         Custom entry price logic, returning the new entry price.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns None, orderbook is used to set entry price
 
@@ -539,7 +538,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         """
         Custom exit price logic, returning the new exit price.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns None, orderbook is used to set exit price
 
@@ -659,14 +658,14 @@ class IStrategy(ABC, HyperStrategyMixin):
         current_entry_profit: float,
         current_exit_profit: float,
         **kwargs,
-    ) -> float | None | tuple[float | None, str | None]:
+    ) -> float | tuple[float | None, str | None] | None:
         """
         Custom trade adjustment logic, returning the stake amount that a trade should be
         increased or decreased.
         This means extra entry or exit orders with additional fees.
         Only called when `position_adjustment_enable` is set to True.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-advanced/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-advanced/
 
         When not implemented by a strategy, returns None
 
@@ -703,10 +702,10 @@ class IStrategy(ABC, HyperStrategyMixin):
     ) -> float | None:
         """
         Entry price re-adjustment logic, returning the user desired limit price.
-        This only executes when a order was already placed, still open (unfilled fully or partially)
+        This only executes when an order is already placed, still open (unfilled fully or partially)
         and not timed out on subsequent candles after entry trigger.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-callbacks/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-callbacks/
 
         When not implemented by a strategy, returns current_order_rate as default.
         If current_order_rate is returned then the existing order is maintained.
@@ -740,10 +739,10 @@ class IStrategy(ABC, HyperStrategyMixin):
     ) -> float | None:
         """
         Exit price re-adjustment logic, returning the user desired limit price.
-        This only executes when a order was already placed, still open (unfilled fully or partially)
+        This only executes when an order is already placed, still open (unfilled fully or partially)
         and not timed out on subsequent candles after entry trigger.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-callbacks/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-callbacks/
 
         When not implemented by a strategy, returns current_order_rate as default.
         If current_order_rate is returned then the existing order is maintained.
@@ -778,10 +777,10 @@ class IStrategy(ABC, HyperStrategyMixin):
     ) -> float | None:
         """
         Exit and entry order price re-adjustment logic, returning the user desired limit price.
-        This only executes when a order was already placed, still open (unfilled fully or partially)
+        This only executes when an order is already placed, still open (unfilled fully or partially)
         and not timed out on subsequent candles after entry trigger.
 
-        For full documentation please go to https://www.freqtrade.io/en/latest/strategy-callbacks/
+        For full documentation please go to https://www.freqtrade.io/en/stable/strategy-callbacks/
 
         When not implemented by a strategy, returns current_order_rate as default.
         If current_order_rate is returned then the existing order is maintained.
@@ -863,9 +862,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         return []
 
     def version(self) -> str | None:
-        """
-        Returns version of the strategy.
-        """
+        """Returns version of the strategy."""
         return None
 
     def plot_annotations(
@@ -925,9 +922,9 @@ class IStrategy(ABC, HyperStrategyMixin):
         More details on how these config defined parameters accelerate feature engineering
         in the documentation at:
 
-        https://www.freqtrade.io/en/latest/freqai-parameter-table/#feature-parameters
+        https://www.freqtrade.io/en/stable/freqai-parameter-table/#feature-parameters
 
-        https://www.freqtrade.io/en/latest/freqai-feature-engineering/#defining-the-features
+        https://www.freqtrade.io/en/stable/freqai-feature-engineering/#defining-the-features
 
         :param dataframe: strategy dataframe which will receive the features
         :param period: period of the indicator - usage example:
@@ -956,9 +953,9 @@ class IStrategy(ABC, HyperStrategyMixin):
         More details on how these config defined parameters accelerate feature engineering
         in the documentation at:
 
-        https://www.freqtrade.io/en/latest/freqai-parameter-table/#feature-parameters
+        https://www.freqtrade.io/en/stable/freqai-parameter-table/#feature-parameters
 
-        https://www.freqtrade.io/en/latest/freqai-feature-engineering/#defining-the-features
+        https://www.freqtrade.io/en/stable/freqai-feature-engineering/#defining-the-features
 
         :param dataframe: strategy dataframe which will receive the features
         :param metadata: metadata of current pair
@@ -985,11 +982,11 @@ class IStrategy(ABC, HyperStrategyMixin):
 
         More details about feature engineering available:
 
-        https://www.freqtrade.io/en/latest/freqai-feature-engineering
+        https://www.freqtrade.io/en/stable/freqai-feature-engineering
 
         :param dataframe: strategy dataframe which will receive the features
         :param metadata: metadata of current pair
-        usage example: dataframe["%-day_of_week"] = (dataframe["date"].dt.dayofweek + 1) / 7
+        usage example: dataframe["%-day_of_week"] = (dataframe["date"].dt.day_of_week + 1) / 7
         """
         return dataframe
 
@@ -1001,7 +998,7 @@ class IStrategy(ABC, HyperStrategyMixin):
 
         More details about feature engineering available:
 
-        https://www.freqtrade.io/en/latest/freqai-feature-engineering
+        https://www.freqtrade.io/en/stable/freqai-feature-engineering
 
         :param dataframe: strategy dataframe which will receive the targets
         :param metadata: metadata of current pair
@@ -1029,9 +1026,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         current_exit_profit: float,
         **kwargs,
     ) -> tuple[float | None, str]:
-        """
-        wrapper around adjust_trade_position to handle the return value
-        """
+        """wrapper around adjust_trade_position to handle the return value"""
         resp = strategy_safe_wrapper(
             self.adjust_trade_position, default_retval=(None, ""), supress_error=True
         )(
@@ -1058,9 +1053,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         return stake_amount, order_tag
 
     def __informative_pairs_freqai(self) -> ListPairsWithTimeframes:
-        """
-        Create informative-pairs needed for FreqAI
-        """
+        """Create informative-pairs needed for FreqAI"""
         if self.config.get("freqai", {}).get("enabled", False):
             whitelist_pairs = self.dp.current_whitelist()
             candle_type = self.config.get("candle_type_def", CandleType.SPOT)
@@ -1074,9 +1067,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         return []
 
     def gather_informative_pairs(self) -> ListPairsWithTimeframes:
-        """
-        Internal method which gathers all informative pairs (user or automatically defined).
-        """
+        """Internal method which gathers all informative pairs (user or automatically defined)."""
         informative_pairs = self.informative_pairs()
         # Compatibility code for 2 tuple informative pairs
         informative_pairs = [
@@ -1122,9 +1113,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         return list(set(informative_pairs))
 
     def get_strategy_name(self) -> str:
-        """
-        Returns strategy class name
-        """
+        """Returns strategy class name"""
         return self.__class__.__name__
 
     def lock_pair(
@@ -1208,16 +1197,19 @@ class IStrategy(ABC, HyperStrategyMixin):
         :return: DataFrame of candle (OHLCV) data with indicator data and signals added
         """
         pair = str(metadata.get("pair"))
+        last_date = dataframe.iloc[-1]["date"]
 
-        new_candle = self.__last_candle_seen_per_pair.get(pair, None) != dataframe.iloc[-1]["date"]
+        new_candle = self.__last_candle_seen_per_pair.get(pair, None) != last_date
         # Test if seen this pair and last candle before.
         # always run if process_only_new_candles is set to false
         if not self.process_only_new_candles or new_candle:
+            validator = StrategyResultValidator(dataframe, warn_only=self.disable_dataframe_checks)
             # Defs that only make change on new candle data.
-            dataframe = self.analyze_ticker(dataframe, metadata)
+            dataframe = strategy_safe_wrapper(self.analyze_ticker, message="")(dataframe, metadata)
+            # validate dataframe before it being cached
+            validator.assert_df(dataframe)
 
-            self.__last_candle_seen_per_pair[pair] = dataframe.iloc[-1]["date"]
-
+            self.__last_candle_seen_per_pair[pair] = last_date
             candle_type = self.config.get("candle_type_def", CandleType.SPOT)
             self.dp._set_cached_df(pair, self.timeframe, dataframe, candle_type=candle_type)
             self.dp._emit_df((pair, self.timeframe, candle_type), dataframe, new_candle)
@@ -1245,15 +1237,7 @@ class IStrategy(ABC, HyperStrategyMixin):
             return
 
         try:
-            validator = StrategyResultValidator(
-                dataframe, warn_only=not self.disable_dataframe_checks
-            )
-
-            dataframe = strategy_safe_wrapper(self._analyze_ticker_internal, message="")(
-                dataframe, {"pair": pair}
-            )
-
-            validator.assert_df(dataframe)
+            dataframe = self._analyze_ticker_internal(dataframe, {"pair": pair})
         except StrategyError as error:
             logger.warning(f"Unable to analyze candle (OHLCV) data for pair {pair}: {error}")
             return
@@ -1267,6 +1251,9 @@ class IStrategy(ABC, HyperStrategyMixin):
         Analyze all pairs using analyze_pair().
         :param pairs: List of pairs to analyze
         """
+        if self._ft_informative_cache is not None:
+            self._ft_informative_cache.expire()
+
         for pair in pairs:
             self.analyze_pair(pair)
 
@@ -1290,13 +1277,18 @@ class IStrategy(ABC, HyperStrategyMixin):
             return None, None
 
         try:
-            latest_date_pd = dataframe["date"].max()
-            latest = dataframe.loc[dataframe["date"] == latest_date_pd].iloc[-1]
+            if self.disable_dataframe_checks:
+                # Dataframe checks are disabled - row order is not guaranteed, so look up
+                # the candle by date instead of trusting the last row's position.
+                latest_date_pd = dataframe["date"].max()
+                latest = dataframe.loc[dataframe["date"] == latest_date_pd].iloc[-1]
+            else:
+                latest = dataframe.iloc[-1]
         except Exception as e:
             logger.warning(f"Unable to get latest candle (OHLCV) data for pair {pair} - {e}")
             return None, None
         # Explicitly convert to datetime object to ensure the below comparison does not fail
-        latest_date: datetime = latest_date_pd.to_pydatetime()
+        latest_date: datetime = latest["date"].to_pydatetime()
 
         # Check if dataframe is out of date
         timeframe_minutes = timeframe_to_minutes(timeframe)
@@ -1329,13 +1321,13 @@ class IStrategy(ABC, HyperStrategyMixin):
             return False, False, None
 
         if is_short:
-            enter = latest.get(SignalType.ENTER_SHORT.value, 0) == 1
-            exit_ = latest.get(SignalType.EXIT_SHORT.value, 0) == 1
+            enter = latest.get(SignalType.ENTER_SHORT, 0) == 1
+            exit_ = latest.get(SignalType.EXIT_SHORT, 0) == 1
 
         else:
-            enter = latest.get(SignalType.ENTER_LONG.value, 0) == 1
-            exit_ = latest.get(SignalType.EXIT_LONG.value, 0) == 1
-        exit_tag = latest.get(SignalTagType.EXIT_TAG.value, None)
+            enter = latest.get(SignalType.ENTER_LONG, 0) == 1
+            exit_ = latest.get(SignalType.EXIT_LONG, 0) == 1
+        exit_tag = latest.get(SignalTagType.EXIT_TAG, None)
         # Tags can be None, which does not resolve to False.
         exit_tag = exit_tag if isinstance(exit_tag, str) and exit_tag != "nan" else None
 
@@ -1362,16 +1354,16 @@ class IStrategy(ABC, HyperStrategyMixin):
         if latest is None or latest_date is None:
             return None, None
 
-        enter_long = latest.get(SignalType.ENTER_LONG.value, 0) == 1
-        exit_long = latest.get(SignalType.EXIT_LONG.value, 0) == 1
-        enter_short = latest.get(SignalType.ENTER_SHORT.value, 0) == 1
-        exit_short = latest.get(SignalType.EXIT_SHORT.value, 0) == 1
+        enter_long = latest.get(SignalType.ENTER_LONG, 0) == 1
+        exit_long = latest.get(SignalType.EXIT_LONG, 0) == 1
+        enter_short = latest.get(SignalType.ENTER_SHORT, 0) == 1
+        exit_short = latest.get(SignalType.EXIT_SHORT, 0) == 1
 
         enter_signal: SignalDirection | None = None
         enter_tag: str | None = None
         if enter_long == 1 and not any([exit_long, enter_short]):
             enter_signal = SignalDirection.LONG
-            enter_tag = latest.get(SignalTagType.ENTER_TAG.value, None)
+            enter_tag = latest.get(SignalTagType.ENTER_TAG, None)
         if (
             self.config.get("trading_mode", TradingMode.SPOT) != TradingMode.SPOT
             and self.can_short
@@ -1379,7 +1371,7 @@ class IStrategy(ABC, HyperStrategyMixin):
             and not any([exit_short, enter_long])
         ):
             enter_signal = SignalDirection.SHORT
-            enter_tag = latest.get(SignalTagType.ENTER_TAG.value, None)
+            enter_tag = latest.get(SignalTagType.ENTER_TAG, None)
 
         enter_tag = enter_tag if isinstance(enter_tag, str) and enter_tag != "nan" else None
 
@@ -1447,6 +1439,7 @@ class IStrategy(ABC, HyperStrategyMixin):
             force_stoploss=force_stoploss,
             low=low,
             high=high,
+            bound_profit=current_profit_best,
         )
 
         # if enter signal and ignore_roi is set, we don't need to evaluate min_roi.
@@ -1521,6 +1514,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         force_stoploss: float,
         low: float | None = None,
         high: float | None = None,
+        bound_profit: float | None = None,
         after_fill: bool = False,
     ) -> None:
         """
@@ -1528,6 +1522,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         :param current_profit: current profit as ratio
         :param low: Low value of this candle, only set in backtesting
         :param high: High value of this candle, only set in backtesting
+        :param bound_profit: profit at the candle bound (high for long, low for short)
         """
         if after_fill and not self._ft_stop_uses_after_fill:
             # Skip if the strategy doesn't support after fill.
@@ -1546,7 +1541,12 @@ class IStrategy(ABC, HyperStrategyMixin):
 
         # Make sure current_profit is calculated using high for backtesting.
         bound = low if trade.is_short else high
-        bound_profit = current_profit if not bound else trade.calc_profit_ratio(bound)
+        # should_exit forwards bound_profit (its current_profit_best); in dry/live, where
+        # low/high are None, that already equals current_profit. It's only None when called
+        # from the after-fill paths that don't forward it -- and those pass no candle bound,
+        # so this recompute likewise yields current_profit there.
+        if bound_profit is None:
+            bound_profit = current_profit if not bound else trade.calc_profit_ratio(bound)
         if self.use_custom_stoploss and dir_correct:
             stop_loss_value_custom = strategy_safe_wrapper(
                 self.custom_stoploss, default_retval=None, supress_error=True
@@ -1595,6 +1595,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         force_stoploss: float,
         low: float | None = None,
         high: float | None = None,
+        bound_profit: float | None = None,
     ) -> ExitCheckTuple:
         """
         Based on current profit of the trade and configured (trailing) stoploss,
@@ -1602,9 +1603,17 @@ class IStrategy(ABC, HyperStrategyMixin):
         :param current_profit: current profit as ratio
         :param low: Low value of this candle, only set in backtesting
         :param high: High value of this candle, only set in backtesting
+        :param bound_profit: profit at the candle bound, forwarded to ft_stoploss_adjust
         """
         self.ft_stoploss_adjust(
-            current_rate, trade, current_time, current_profit, force_stoploss, low, high
+            current_rate,
+            trade,
+            current_time,
+            current_profit,
+            force_stoploss,
+            low,
+            high,
+            bound_profit=bound_profit,
         )
 
         sl_higher_long = trade.stop_loss >= (low or current_rate) and not trade.is_short
@@ -1677,7 +1686,7 @@ class IStrategy(ABC, HyperStrategyMixin):
                 logger.debug(f"Custom ROI function did not return a valid ROI for {trade.pair}")
 
         # Get highest entry in ROI dict where key <= trade-duration
-        roi_list = [x for x in self.minimal_roi.keys() if x <= trade_dur]
+        roi_list = [x for x in self.minimal_roi if x <= trade_dur]
         if roi_list:
             roi_entry = max(roi_list)
             min_roi = self.minimal_roi[roi_entry]
@@ -1743,9 +1752,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         """
         res = {}
         for pair, pair_data in data.items():
-            validator = StrategyResultValidator(
-                pair_data, warn_only=not self.disable_dataframe_checks
-            )
+            validator = StrategyResultValidator(pair_data, warn_only=self.disable_dataframe_checks)
             res[pair] = self.advise_indicators(pair_data.copy(), {"pair": pair}).copy()
             validator.assert_df(res[pair])
         return res
@@ -1853,9 +1860,7 @@ class IStrategy(ABC, HyperStrategyMixin):
         return df
 
     def ft_plot_annotations(self, pair: str, dataframe: DataFrame) -> list[AnnotationType]:
-        """
-        Internal wrapper around plot_dataframe
-        """
+        """Internal wrapper around plot_dataframe"""
         if len(dataframe) > 0:
             annotations = strategy_safe_wrapper(self.plot_annotations)(
                 pair=pair,
@@ -1871,7 +1876,9 @@ class IStrategy(ABC, HyperStrategyMixin):
                 if isinstance(annotation, dict):
                     # Convert to AnnotationType
                     try:
-                        AnnotationTypeTA.validate_python(annotation)
+                        # "forbid" extra fields to catch user errors
+                        # Can be questioned if this creates many problems
+                        AnnotationTypeTA.validate_python(annotation, extra="forbid")
                         annotations_new.append(annotation)
                     except ValidationError as e:
                         logger.error(f"Invalid annotation data: {annotation}. Error: {e}")

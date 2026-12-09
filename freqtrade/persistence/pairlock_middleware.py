@@ -25,9 +25,7 @@ class PairLocks:
 
     @staticmethod
     def reset_locks() -> None:
-        """
-        Resets all locks. Only active for backtesting mode.
-        """
+        """Resets all locks. Only active for backtesting mode."""
         if not PairLocks.use_db:
             PairLocks.locks = []
 
@@ -42,6 +40,7 @@ class PairLocks:
     ) -> PairLock:
         """
         Create PairLock from now to "until".
+        Doesn't create a new lock if there is already a lock with the same Reason, side and endtime.
         Uses database by default, unless PairLocks.use_db is set to False,
         in which case a list is maintained.
         :param pair: pair to lock. use '*' to lock all pairs
@@ -50,10 +49,19 @@ class PairLocks:
         :param now: Current timestamp. Used to determine lock start time.
         :param side: Side to lock pair, can be 'long', 'short' or '*'
         """
+        lock_end_time = timeframe_to_next_date(PairLocks.timeframe, until)
+        existing_locks = PairLocks.get_pair_locks(pair, now, side=side)
+        for lock in existing_locks:
+            if (
+                lock.reason == reason
+                and lock.lock_end_time_utc == lock_end_time
+                and lock.side == side
+            ):
+                return lock
         lock = PairLock(
             pair=pair,
             lock_time=now or datetime.now(UTC),
-            lock_end_time=timeframe_to_next_date(PairLocks.timeframe, until),
+            lock_end_time=lock_end_time,
             reason=reason,
             side=side,
             active=True,
@@ -86,7 +94,7 @@ class PairLocks:
                 lock
                 for lock in PairLocks.locks
                 if (
-                    lock.lock_end_time >= now
+                    lock.lock_end_time > now
                     and lock.active is True
                     and (pair is None or lock.pair == pair)
                     and (side is None or lock.side == "*" or lock.side == side)
@@ -98,9 +106,7 @@ class PairLocks:
     def get_pair_longest_lock(
         pair: str, now: datetime | None = None, side: str = "*"
     ) -> PairLock | None:
-        """
-        Get the lock that expires the latest for the pair given.
-        """
+        """Get the lock that expires the latest for the pair given."""
         locks = PairLocks.get_pair_locks(pair, now, side=side)
         locks = sorted(locks, key=lambda lock: lock.lock_end_time, reverse=True)
         return locks[0] if locks else None
@@ -181,9 +187,7 @@ class PairLocks:
 
     @staticmethod
     def get_all_locks() -> Sequence[PairLock]:
-        """
-        Return all locks, also locks with expired end date
-        """
+        """Return all locks, also locks with expired end date"""
         if PairLocks.use_db:
             return PairLock.get_all_locks().all()
         else:

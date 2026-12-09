@@ -70,7 +70,7 @@ Your combined configuration is:
   "stake_currency": "USDT",
   "exchange": {
     "name": "binance",
-    "key": "REDACTED",
+    "api_key": "REDACTED",
     "secret": "REDACTED",
     "ccxt_config": {},
     "ccxt_async_config": {},
@@ -171,7 +171,6 @@ Exchanges available for Freqtrade:
 Exchange name       Supported    Markets                 Reason
 ------------------  -----------  ----------------------  ------------------------------------------------------------------------
 binance             Official     spot, isolated futures
-bitmart             Official     spot
 bybit                            spot, isolated futures
 gate                Official     spot, isolated futures
 htx                 Official     spot
@@ -195,7 +194,6 @@ Exchange name       Valid    Supported    Markets                 Reason
 ------------------  -------  -----------  ----------------------  ---------------------------------------------------------------------------------
 binance             True     Official     spot, isolated futures
 bitflyer            False                 spot                    missing: fetchOrder. missing opt: fetchTickers.
-bitmart             True     Official     spot
 bybit               True                  spot, isolated futures
 gate                True     Official     spot, isolated futures
 htx                 True     Official     spot
@@ -328,7 +326,7 @@ You can now use `docker compose up` to start the webserver.
 This assumes that the configuration has a webserver enabled and configured for docker (listening port = `0.0.0.0`).
 
 !!! Tip
-    Don't forget to reset the command back to the trade command if you want to start a live or dry-run bot. 
+    Don't forget to reset the command back to the trade command if you want to start a live or dry-run bot.
 
 ## Show previous Backtest results
 
@@ -337,6 +335,10 @@ Adding `--show-pair-list` outputs a sorted pair list you can easily copy/paste i
 
 ??? Warning "Strategy overfitting"
     Only using winning pairs can lead to an overfitted strategy, which will not work well on future data. Make sure to extensively test your strategy in dry-run before risking real money.
+
+Adding `--show-params` outputs the parameters the backtest was run with - if the result contains any.
+Adding `--export-params` will write these parameters back to the strategy's parameter file (`<strategy>.json`), overwriting the current parameters of that strategy.
+The strategy is looked up in the strategy directory (`user_data/strategies` by default), so this only works if the strategy is still available locally.
 
 --8<-- "commands/backtesting-show.md"
 
@@ -416,6 +418,6 @@ Your original strategy will remain available in the `user_data/strategies_orig_u
 
 !!! Warning "Conversion results"
     Strategy updater will work on a "best effort" approach. Please do your due diligence and verify the results of the conversion.
-    We also recommend to run a python formatter (e.g. `black`) to format results in a sane manner.
+    We also recommend to run a python formatter (e.g. `ruff format`) to format results in a sane manner.
 
 --8<-- "commands/strategy-updater.md"

@@ -38,9 +38,7 @@ SB3_CONTRIB_MODELS = ["TRPO", "ARS", "RecurrentPPO", "MaskablePPO", "QRDQN"]
 
 
 class BaseReinforcementLearningModel(IFreqaiModel):
-    """
-    User created Reinforcement Learning Model prediction class
-    """
+    """User created Reinforcement Learning Model prediction class"""
 
     def __init__(self, **kwargs) -> None:
         super().__init__(config=kwargs["config"])
@@ -185,9 +183,7 @@ class BaseReinforcementLearningModel(IFreqaiModel):
         self.tensorboard_callback = TensorboardCallback(verbose=1, actions=actions)
 
     def pack_env_dict(self, pair: str) -> dict[str, Any]:
-        """
-        Create dictionary of environment arguments
-        """
+        """Create dictionary of environment arguments"""
         env_info = {
             "window_size": self.CONV_WIDTH,
             "reward_kwargs": self.reward_params,
@@ -273,7 +269,7 @@ class BaseReinforcementLearningModel(IFreqaiModel):
         )
 
         pred_df = self.rl_model_predict(dk.data_dictionary["prediction_features"], dk, self.model)
-        pred_df.fillna(0, inplace=True)
+        pred_df = pred_df.fillna(0)
 
         return (pred_df, dk.do_predict)
 
@@ -305,9 +301,7 @@ class BaseReinforcementLearningModel(IFreqaiModel):
     def build_ohlc_price_dataframes(
         self, data_dictionary: dict, pair: str, dk: FreqaiDataKitchen
     ) -> tuple[DataFrame, DataFrame]:
-        """
-        Builds the train prices and test prices for the environment.
-        """
+        """Builds the train prices and test prices for the environment."""
 
         pair = pair.replace(":", "")
         train_df = data_dictionary["train_features"]
@@ -349,12 +343,10 @@ class BaseReinforcementLearningModel(IFreqaiModel):
                 "No prices found, please follow log warning instructions to correct the strategy."
             )
 
-        prices_train.rename(columns=rename_dict, inplace=True)
-        prices_train.reset_index(drop=True)
+        prices_train = prices_train.rename(columns=rename_dict)
 
         prices_test = test_df.filter(rename_dict.keys(), axis=1)
-        prices_test.rename(columns=rename_dict, inplace=True)
-        prices_test.reset_index(drop=True)
+        prices_test = prices_test.rename(columns=rename_dict)
 
         train_df = self.drop_ohlc_from_df(train_df, dk)
         test_df = self.drop_ohlc_from_df(test_df, dk)
@@ -362,13 +354,11 @@ class BaseReinforcementLearningModel(IFreqaiModel):
         return prices_train, prices_test
 
     def drop_ohlc_from_df(self, df: DataFrame, dk: FreqaiDataKitchen):
-        """
-        Given a dataframe, drop the ohlc data
-        """
+        """Given a dataframe, drop the ohlc data"""
         drop_list = ["%-raw_open", "%-raw_low", "%-raw_high", "%-raw_close"]
 
         if self.rl_config["drop_ohlc_from_features"]:
-            df.drop(drop_list, axis=1, inplace=True)
+            df = df.drop(drop_list, axis=1)
             feature_list = dk.training_features_list
             dk.training_features_list = [e for e in feature_list if e not in drop_list]
 
@@ -389,9 +379,7 @@ class BaseReinforcementLearningModel(IFreqaiModel):
         return model
 
     def _on_stop(self):
-        """
-        Hook called on bot shutdown. Close SubprocVecEnv subprocesses for clean shutdown.
-        """
+        """Hook called on bot shutdown. Close SubprocVecEnv subprocesses for clean shutdown."""
 
         if self.train_env:
             self.train_env.close()

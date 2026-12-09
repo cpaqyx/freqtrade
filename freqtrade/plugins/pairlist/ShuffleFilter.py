@@ -1,12 +1,11 @@
-"""
-Shuffle pair list filter
-"""
+"""Shuffle pair list filter"""
 
 import logging
 import random
 from typing import Literal
 
 from freqtrade.enums import RunMode
+from freqtrade.exceptions import OperationalException
 from freqtrade.exchange import timeframe_to_seconds
 from freqtrade.exchange.exchange_types import Tickers
 from freqtrade.plugins.pairlist.IPairList import IPairList, PairlistParameter, SupportsBacktesting
@@ -35,23 +34,18 @@ class ShuffleFilter(IPairList):
 
         self._random = random.Random(self._seed)  # noqa: S311
         self._shuffle_freq: ShuffleValues = self._pairlistconfig.get("shuffle_frequency", "candle")
+        if self._shuffle_freq not in ("candle", "iteration"):
+            raise OperationalException(
+                f"{self.name}: `shuffle_frequency` not configured correctly "
+                f"(got `{self._shuffle_freq}`). "
+                "Supported values are `candle` and `iteration`."
+            )
         self.__pairlist_cache = PeriodicCache(
             maxsize=1000, ttl=timeframe_to_seconds(self._config["timeframe"])
         )
 
-    @property
-    def needstickers(self) -> bool:
-        """
-        Boolean property defining if tickers are necessary.
-        If no Pairlist requires tickers, an empty Dict is passed
-        as tickers argument to filter_pairlist
-        """
-        return False
-
     def short_desc(self) -> str:
-        """
-        Short whitelist method description - used for startup-messages
-        """
+        """Short whitelist method description - used for startup-messages"""
         return f"{self.name} - Shuffling pairs every {self._shuffle_freq}" + (
             f", seed = {self._seed}." if self._seed is not None else "."
         )

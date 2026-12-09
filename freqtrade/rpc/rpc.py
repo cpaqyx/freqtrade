@@ -1,6 +1,4 @@
-"""
-This module contains class to define a RPC communications
-"""
+"""This module contains class to define a RPC communications"""
 
 import logging
 from abc import abstractmethod
@@ -11,15 +9,24 @@ from typing import TYPE_CHECKING, Any
 import psutil
 from dateutil.relativedelta import relativedelta
 from dateutil.tz import tzlocal
-from numpy import inf, int64, isnan, mean, nan
-from pandas import DataFrame, NaT
+from numpy import inf, isnan, mean, nan
+from pandas import DataFrame, NaT, read_sql
 from sqlalchemy import func, select
 
 from freqtrade import __version__
 from freqtrade.configuration.timerange import TimeRange
 from freqtrade.constants import CANCEL_REASON, DEFAULT_DATAFRAME_COLUMNS, Config
 from freqtrade.data.history import load_data
-from freqtrade.data.metrics import DrawDownResult, calculate_expectancy, calculate_max_drawdown
+from freqtrade.data.metrics import (
+    DrawDownResult,
+    calculate_cagr,
+    calculate_calmar,
+    calculate_expectancy,
+    calculate_max_drawdown,
+    calculate_sharpe,
+    calculate_sortino,
+    calculate_sqn,
+)
 from freqtrade.enums import (
     CandleType,
     ExitCheckTuple,
@@ -76,6 +83,9 @@ class RPCException(Exception):
 
 
 class RPCHandler:
+    # Deliver messages from a dedicated worker thread, so slow handlers don't block the bot.
+    _use_queue: bool = True
+
     def __init__(self, rpc: "RPC", config: Config) -> None:
         """
         Initializes RPCHandlers
@@ -101,9 +111,7 @@ class RPCHandler:
 
 
 class RPC:
-    """
-    RPC class can be used to have extra feature, like bot data, and access to DB data
-    """
+    """RPC class can be used to have extra feature, like bot data, and access to DB data"""
 
     # Bind _fiat_converter if needed
     _fiat_converter: CryptoToFiatConverter | None = None
@@ -167,6 +175,7 @@ class RPC:
                 timeframe_to_minutes(config["timeframe"]) if "timeframe" in config else 0
             ),
             "exchange": config["exchange"]["name"],
+            "demo_trading": config["exchange"].get("demo_trading", False),
             "strategy": config["strategy"],
             "force_entry_enable": config.get("force_entry_enable", False),
             "exit_pricing": config.get("exit_pricing", {}),
@@ -180,6 +189,10 @@ class RPC:
                 else -1
             ),
         }
+        if config.get("trading_mode", "spot") == TradingMode.FUTURES and (
+            proxy_coin := config.get("proxy_coin")
+        ):
+            val["proxy_coin"] = proxy_coin
         return val
 
     def _rpc_trade_status(self, trade_ids: list[int] | None = None) -> list[dict[str, Any]]:
@@ -266,24 +279,24 @@ class RPC:
 
                 trade_dict = trade.to_json()
                 trade_dict.update(
-                    dict(
-                        close_profit=trade.close_profit if not trade.is_open else None,
-                        current_rate=current_rate,
-                        profit_ratio=current_profit,
-                        profit_pct=round(current_profit * 100, 2),
-                        profit_abs=current_profit_abs,
-                        profit_fiat=current_profit_fiat,
-                        total_profit_abs=total_profit_abs,
-                        total_profit_fiat=total_profit_fiat,
-                        total_profit_ratio=total_profit_ratio,
-                        stoploss_current_dist=stoploss_current_dist,
-                        stoploss_current_dist_ratio=round(stoploss_current_dist_ratio, 8),
-                        stoploss_current_dist_pct=round(stoploss_current_dist_ratio * 100, 2),
-                        stoploss_entry_dist=stoploss_entry_dist,
-                        stoploss_entry_dist_ratio=round(stoploss_entry_dist_ratio, 8),
-                        open_orders=oo_details,
-                        nr_of_successful_entries=trade.nr_of_successful_entries,
-                    )
+                    {
+                        "close_profit": trade.close_profit if not trade.is_open else None,
+                        "current_rate": current_rate,
+                        "profit_ratio": current_profit,
+                        "profit_pct": round(current_profit * 100, 2),
+                        "profit_abs": current_profit_abs,
+                        "profit_fiat": current_profit_fiat,
+                        "total_profit_abs": total_profit_abs,
+                        "total_profit_fiat": total_profit_fiat,
+                        "total_profit_ratio": total_profit_ratio,
+                        "stoploss_current_dist": stoploss_current_dist,
+                        "stoploss_current_dist_ratio": round(stoploss_current_dist_ratio, 8),
+                        "stoploss_current_dist_pct": round(stoploss_current_dist_ratio * 100, 2),
+                        "stoploss_entry_dist": stoploss_entry_dist,
+                        "stoploss_entry_dist_ratio": round(stoploss_entry_dist_ratio, 8),
+                        "open_orders": oo_details,
+                        "nr_of_successful_entries": trade.nr_of_successful_entries,
+                    }
                 )
                 results.append(trade_dict)
             return results
@@ -291,9 +304,7 @@ class RPC:
     def _rpc_status_table(
         self, stake_currency: str, fiat_display_currency: str
     ) -> tuple[list, list, float, float]:
-        """
-        :return: list of trades, list of columns, sum of fiat profit
-        """
+        """:return: list of trades, list of columns, sum of fiat profit"""
         nonspot = self._config.get("trading_mode", TradingMode.SPOT) != TradingMode.SPOT
         if not Trade.get_open_trades():
             raise RPCException("no active trade")
@@ -374,9 +385,7 @@ class RPC:
         fiat_display_currency: str,
         timeunit: str = "days",
     ) -> dict[str, Any]:
-        """
-        :param timeunit: Valid entries are 'days', 'weeks', 'months'
-        """
+        """:param timeunit: Valid entries are 'days', 'weeks', 'months'"""
         start_date = datetime.now(UTC).date()
         if timeunit == "weeks":
             # weekly
@@ -395,7 +404,7 @@ class RPC:
         profit_units: dict[date, dict] = {}
         daily_stake = self._freqtrade.wallets.get_total_stake_amount()
 
-        for day in range(0, timescale):
+        for day in range(timescale):
             profitday = start_date - time_offset(day)
             # Only query for necessary columns for performance reasons.
             trades = Trade.session.execute(
@@ -471,9 +480,7 @@ class RPC:
         }
 
     def _rpc_stats(self) -> dict[str, Any]:
-        """
-        Generate generic stats for trades in database
-        """
+        """Generate generic stats for trades in database"""
 
         def trade_win_loss(trade):
             if trade.close_profit > 0:
@@ -578,10 +585,8 @@ class RPC:
         start_date: datetime | None = None,
         direction: str | None = None,
     ) -> dict[str, Any]:
-        """
-        Returns cumulative profit statistics, with optional direction filter (long/short)
-        """
-        start_date = datetime.fromtimestamp(0) if start_date is None else start_date
+        """Returns cumulative profit statistics, with optional direction filter (long/short)"""
+        start_date = dt_from_ts(0) if start_date is None else start_date
 
         trade_filter = (
             Trade.is_open.is_(False) & (Trade.close_date >= start_date)
@@ -689,6 +694,34 @@ class RPC:
         last_date = trades[-1].open_date_utc if trades else None
         num = float(len(durations) or 1)
         bot_start = KeyValueStore.get_datetime_value("bot_start_time")
+
+        sharpe = calculate_sharpe(
+            trades=trades_df,
+            min_date=first_date,
+            max_date=last_date,
+            starting_balance=starting_balance,
+        )
+        sortino = calculate_sortino(
+            trades=trades_df,
+            min_date=first_date,
+            max_date=last_date,
+            starting_balance=starting_balance,
+        )
+        sqn = calculate_sqn(trades=trades_df, starting_balance=starting_balance)
+        calmar = calculate_calmar(
+            trades=trades_df,
+            min_date=first_date,
+            max_date=last_date,
+            starting_balance=starting_balance,
+        )
+        current_balance = self._freqtrade.wallets.get_total_stake_amount()
+        days_passed = max(1, (last_date - first_date).days) if first_date and last_date else 1
+        cagr = calculate_cagr(
+            starting_balance=starting_balance,
+            final_balance=current_balance,
+            days_passed=days_passed,
+        )
+
         return {
             "profit_closed_coin": profit_closed_coin_sum,
             "profit_closed_percent_mean": round(profit_closed_ratio_mean * 100, 2),
@@ -725,6 +758,11 @@ class RPC:
             "winrate": winrate,
             "expectancy": expectancy,
             "expectancy_ratio": expectancy_ratio,
+            "sharpe": sharpe,
+            "sortino": sortino,
+            "sqn": sqn,
+            "calmar": calmar,
+            "cagr": cagr,
             "max_drawdown": drawdown.relative_account_drawdown,
             "max_drawdown_abs": drawdown.drawdown_abs,
             "max_drawdown_start": format_date(drawdown.high_date),
@@ -742,6 +780,26 @@ class RPC:
             "bot_start_timestamp": dt_ts_def(bot_start, 0),
             "bot_start_date": format_date(bot_start),
         }
+
+    def _rpc_get_historic_balance(self) -> tuple[DataFrame, int]:
+        """
+        Returns the historic balance of the bot
+        :return: DataFrame with the balance history and the timestamp of the migration
+        """
+        results = read_sql("wallet_history", con=Trade.session.bind, parse_dates=["timestamp"])
+
+        results = results.rename({"timestamp": "date"}, axis=1)
+        results.loc[:, "__date_ts"] = results.loc[:, "date"].dt.as_unit("ms").astype("int64")
+        # Exclude non-bot managed for now
+        results_filtered = results.loc[results["bot_managed"].astype(bool)]
+
+        results_final = (
+            results_filtered.groupby(["date", "__date_ts"])
+            .agg({"total_quote": "sum"})
+            .reset_index()
+        )
+        hist = KeyValueStore.get_datetime_value("wallet_history_migration_date")
+        return results_final, dt_ts_def(hist, 0)
 
     def __balance_get_est_stake(
         self, coin: str, stake_currency: str, amount: float, balance: Wallet
@@ -767,7 +825,6 @@ class RPC:
                 return est_stake, est_bot_stake
             except (ExchangeError, PricingError) as e:
                 logger.warning(f"Error {e} getting rate for {coin}")
-                pass
         return est_stake, est_bot_stake
 
     def _rpc_balance(self, stake_currency: str, fiat_display_currency: str) -> dict:
@@ -804,12 +861,9 @@ class RPC:
             if is_stake_currency:
                 trade_amount = self._freqtrade.wallets.get_available_stake_amount()
 
-            try:
-                est_stake, est_stake_bot = self.__balance_get_est_stake(
-                    coin, stake_currency, trade_amount, balance
-                )
-            except ValueError:
-                continue
+            est_stake, est_stake_bot = self.__balance_get_est_stake(
+                coin, stake_currency, trade_amount, balance
+            )
 
             total += est_stake
 
@@ -832,10 +886,32 @@ class RPC:
                 }
             )
         symbol: str
-        position: PositionWallet
-        for symbol, position in self._freqtrade.wallets.get_all_positions().items():
-            total += position.collateral
-            total_bot += position.collateral
+        pos: PositionWallet
+        for symbol, pos in self._freqtrade.wallets.get_all_positions().items():
+            est_stake = pos.collateral
+            pos_base = self._freqtrade.exchange.get_pair_base_currency(symbol)
+            if pos.leverage and pos.position:
+                try:
+                    rate = self._freqtrade.exchange.get_conversion_rate(pos_base, stake_currency)
+                    if rate:
+                        # For a leveraged position, equity (what we want as est_stake) is:
+                        #   equity = collateral + unlevered PnL
+                        # For longs: unlevered PnL = current_value - open_value
+                        #   est_stake = rate * pos.position - pos.collateral * (pos.leverage - 1)
+                        # For shorts: unlevered PnL = open_value - current_value
+                        #   est_stake = collateral + (open_value - current_value)
+                        #            = collateral + (pos.collateral * pos.leverage)
+                        #              - rate * pos.position
+                        if pos.side == "long":
+                            est_stake = rate * pos.position - pos.collateral * (pos.leverage - 1)
+                        else:
+                            est_stake = pos.collateral * (1 + pos.leverage) - rate * pos.position
+                except (ExchangeError, PricingError) as e:
+                    logger.warning(f"Error {e} getting rate for futures {symbol} / {pos_base}")
+
+            # Add the estimated stake (collateral + unlevered PnL) to totals
+            total += est_stake
+            total_bot += est_stake
 
             currencies.append(
                 {
@@ -843,12 +919,12 @@ class RPC:
                     "free": 0,
                     "balance": 0,
                     "used": 0,
-                    "position": position.position,
-                    "est_stake": position.collateral,
-                    "est_stake_bot": position.collateral,
+                    "position": pos.position,
+                    "est_stake": est_stake,
+                    "est_stake_bot": est_stake,
                     "stake": stake_currency,
-                    "side": position.side,
-                    "is_bot_managed": True,
+                    "side": pos.side,
+                    "is_bot_managed": pos_base in open_assets,
                     "is_position": True,
                 }
             )
@@ -864,7 +940,7 @@ class RPC:
             else 0
         )
 
-        trade_count = len(Trade.get_trades_proxy())
+        trade_count = Trade.get_trade_count()
         starting_capital_ratio = (total_bot / starting_capital) - 1 if starting_capital else 0.0
         starting_cap_fiat_ratio = (value_bot / starting_cap_fiat) - 1 if starting_cap_fiat else 0.0
 
@@ -908,9 +984,7 @@ class RPC:
         return {"status": "Reloading config ..."}
 
     def _rpc_pause(self) -> dict[str, str]:
-        """
-        Handler to pause trading (stop entering new trades), but handle open trades gracefully.
-        """
+        """Pause trading (stop entering new trades), but handle open trades gracefully."""
         if self._freqtrade.state == State.RUNNING:
             self._freqtrade.state = State.PAUSED
 
@@ -940,61 +1014,73 @@ class RPC:
         return {"status": "Reloaded from orders from exchange"}
 
     def __exec_force_exit(
-        self, trade: Trade, ordertype: str | None, amount: float | None = None
+        self,
+        trade: Trade,
+        ordertype: str | None,
+        amount: float | None = None,
+        price: float | None = None,
     ) -> bool:
         # Check if there is there are open orders
-        trade_entry_cancelation_registry = []
         for oo in trade.open_orders:
-            trade_entry_cancelation_res = {"order_id": oo.order_id, "cancel_state": False}
             order = self._freqtrade.exchange.fetch_order(oo.order_id, trade.pair)
 
             if order["side"] == trade.entry_side:
-                fully_canceled = self._freqtrade.handle_cancel_enter(
-                    trade, order, oo, CANCEL_REASON["FORCE_EXIT"]
-                )
-                trade_entry_cancelation_res["cancel_state"] = fully_canceled
-                trade_entry_cancelation_registry.append(trade_entry_cancelation_res)
+                self._freqtrade.handle_cancel_enter(trade, order, oo, CANCEL_REASON["FORCE_EXIT"])
 
             if order["side"] == trade.exit_side:
                 # Cancel order - so it is placed anew with a fresh price.
                 self._freqtrade.handle_cancel_exit(trade, order, oo, CANCEL_REASON["FORCE_EXIT"])
 
-        if all(tocr["cancel_state"] is False for tocr in trade_entry_cancelation_registry):
-            if trade.has_open_orders:
-                # Order cancellation failed, so we can't exit.
-                return False
-            # Get current rate and execute sell
-            current_rate = self._freqtrade.exchange.get_rate(
+        if trade.nr_of_successful_entries == 0 or trade.has_open_orders:
+            # Nothing filled (trade was deleted while cancelling the entry order),
+            # or order cancellation failed - so we can't exit.
+            return False
+        # Get current rate and execute sell
+
+        current_rate = (
+            self._freqtrade.exchange.get_rate(
                 trade.pair, side="exit", is_short=trade.is_short, refresh=True
             )
-            exit_check = ExitCheckTuple(exit_type=ExitType.FORCE_EXIT)
-            order_type = ordertype or self._freqtrade.strategy.order_types.get(
-                "force_exit", self._freqtrade.strategy.order_types["exit"]
+            if ordertype == "market" or price is None
+            else price
+        )
+        exit_check = ExitCheckTuple(exit_type=ExitType.FORCE_EXIT)
+        order_type = ordertype or self._freqtrade.strategy.order_types.get(
+            "force_exit", self._freqtrade.strategy.order_types["exit"]
+        )
+        sub_amount: float | None = None
+        if amount and amount < trade.amount:
+            # Partial exit ...
+            min_exit_stake = self._freqtrade.exchange.get_min_pair_stake_amount(
+                trade.pair, current_rate, trade.stop_loss_pct or 0.0
             )
-            sub_amount: float | None = None
-            if amount and amount < trade.amount:
-                # Partial exit ...
-                min_exit_stake = self._freqtrade.exchange.get_min_pair_stake_amount(
-                    trade.pair, current_rate, trade.stop_loss_pct or 0.0
-                )
-                remaining = (trade.amount - amount) * current_rate
-                if min_exit_stake and remaining < min_exit_stake:
-                    raise RPCException(f"Remaining amount of {remaining} would be too small.")
-                sub_amount = amount
+            remaining = (trade.amount - amount) * current_rate
+            if min_exit_stake and remaining < min_exit_stake:
+                raise RPCException(f"Remaining amount of {remaining} would be too small.")
+            sub_amount = amount
 
-            self._freqtrade.execute_trade_exit(
-                trade, current_rate, exit_check, ordertype=order_type, sub_trade_amt=sub_amount
-            )
+        self._freqtrade.execute_trade_exit(
+            trade,
+            current_rate,
+            exit_check,
+            ordertype=order_type,
+            sub_trade_amt=sub_amount,
+            skip_custom_exit_price=price is not None and ordertype == "limit",
+        )
 
-            return True
-        return False
+        return True
 
     def _rpc_force_exit(
-        self, trade_id: str, ordertype: str | None = None, *, amount: float | None = None
+        self,
+        trade_id: str,
+        ordertype: str | None = None,
+        *,
+        amount: float | None = None,
+        price: float | None = None,
     ) -> dict[str, str]:
         """
         Handler for forceexit <id>.
-        Sells the given trade at current price
+        exits the given trade. Uses current price if price is None.
         """
 
         if self._freqtrade.state == State.STOPPED:
@@ -1024,7 +1110,7 @@ class RPC:
                 logger.warning("force_exit: Invalid argument received")
                 raise RPCException("invalid argument")
 
-            result = self.__exec_force_exit(trade, ordertype, amount)
+            result = self.__exec_force_exit(trade, ordertype, amount, price)
             Trade.commit()
             self._freqtrade.wallets.update()
             if not result:
@@ -1196,6 +1282,7 @@ class RPC:
         """
         Fetch custom data for a specific trade, or all open trades if `trade_id` is not provided.
         Pagination is applied via `limit` and `offset`.
+        Returns an empty list when no custom data matches. An unknown trade ID raises RPCException.
 
         Returns an array of dictionaries, each containing:
         - "trade_id": the ID of the trade (int)
@@ -1215,10 +1302,8 @@ class RPC:
         else:
             trades = Trade.get_trades(trade_filter=[Trade.id == trade_id]).all()
 
-        if not trades:
-            raise RPCException(
-                f"No trade found for trade_id: {trade_id}" if trade_id else "No open trades found."
-            )
+        if trade_id is not None and not trades:
+            raise RPCException(f"No trade found for trade_id: {trade_id}")
 
         results = []
         for trade in trades:
@@ -1243,16 +1328,6 @@ class RPC:
                     for data_entry in custom_data
                 ]
                 results.append({"trade_id": trade.id, "custom_data": formatted_custom_data})
-
-            # Handle case when there is no custom data found across trades.
-            if not results:
-                message_details = ""
-                if key:
-                    message_details += f"with key '{key}' "
-                message_details += (
-                    f"found for Trade ID: {trade_id}." if trade_id else "found for any open trades."
-                )
-                raise RPCException(f"No custom-data {message_details}")
 
         return results
 
@@ -1305,7 +1380,7 @@ class RPC:
         }
 
     def _rpc_locks(self) -> dict[str, Any]:
-        """Returns the  current locks"""
+        """Returns the current locks"""
 
         locks = PairLocks.get_pair_locks(None)
         return {"lock_count": len(locks), "locks": [lock.to_json() for lock in locks]}
@@ -1392,7 +1467,7 @@ class RPC:
             buffer = bufferHandler.buffer
         records = [
             [
-                format_date(datetime.fromtimestamp(r.created)),
+                format_date(dt_from_ts(r.created)),
                 r.created * 1000,
                 r.name,
                 r.levelname,
@@ -1434,9 +1509,11 @@ class RPC:
                 df_cols = [col for col in dataframe_columns if col in cols_set]
                 dataframe = dataframe.loc[:, df_cols]
 
-            dataframe.loc[:, "__date_ts"] = dataframe.loc[:, "date"].astype(int64) // 1000 // 1000
+            dataframe.loc[:, "__date_ts"] = (
+                dataframe.loc[:, "date"].dt.as_unit("ms").astype("int64")
+            )
             # Move signal close to separate column when signal for easy plotting
-            for sig_type in signals.keys():
+            for sig_type in signals:
                 if sig_type in dataframe.columns:
                     mask = dataframe[sig_type] == 1
                     signals[sig_type] = int(mask.sum())
@@ -1444,8 +1521,7 @@ class RPC:
 
             # band-aid until this is fixed:
             # https://github.com/pandas-dev/pandas/issues/45836
-            datetime_types = ["datetime", "datetime64", "datetime64[ns, UTC]"]
-            date_columns = dataframe.select_dtypes(include=datetime_types)
+            date_columns = dataframe.select_dtypes(include=["datetime", "datetime64", "datetimetz"])
             for date_column in date_columns:
                 # replace NaT with `None`
                 dataframe[date_column] = dataframe[date_column].astype(object).replace({NaT: None})
@@ -1561,6 +1637,7 @@ class RPC:
         exchange: Exchange,
         selected_cols: list[str] | None,
         live: bool,
+        strategy_params: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """
         Analyzed dataframe in Dict form, with full history loading and strategy analysis.
@@ -1579,6 +1656,7 @@ class RPC:
             startup_candles = 0
             if config.get("strategy"):
                 strategy = StrategyResolver.load_strategy(config)
+                strategy.ft_set_api_params(strategy_params)
                 startup_candles = strategy.startup_candle_count
                 strategy_name = strategy.get_strategy_name()
 
@@ -1591,8 +1669,11 @@ class RPC:
                     else dt_ts(dt_now() - timedelta(days=30)),
                     is_new_pair=True,  # history is never available - so always treat as new pair
                     candle_type=config.get("candle_type_def", CandleType.SPOT),
-                    until_ms=timerange_parsed.stopts,
+                    until_ms=timerange_parsed.stopts * 1000 if timerange_parsed.stopts else None,
                 )
+                if timerange_parsed.stopts and len(data) > 1:
+                    # trim last candle if it is newer than the stop time
+                    data = data.loc[data["date"] <= timerange_parsed.stopdt]
             else:
                 _data = load_data(
                     datadir=config["datadir"],
@@ -1611,13 +1692,21 @@ class RPC:
 
             annotations = []
             if config.get("strategy"):
-                strategy.dp = DataProvider(config, exchange=exchange, pairlists=None)
+                strategy.dp = DataProvider(
+                    config, exchange=exchange, pairlists=None, download_history=live
+                )
                 strategy.ft_bot_start()
 
                 df_analyzed = strategy.analyze_ticker(data, {"pair": pair})
+                prev_len = len(df_analyzed)
                 df_analyzed = trim_dataframe(
                     df_analyzed, timerange_parsed, startup_candles=startup_candles
                 )
+                if prev_len > 0 and len(df_analyzed) == 0:
+                    raise RPCException(
+                        f"After trimming by startup_candle_count, no data for "
+                        f"{pair}, {timeframe} in {config.get('timerange')} left."
+                    )
                 annotations = strategy.ft_plot_annotations(pair=pair, dataframe=df_analyzed)
 
             else:
@@ -1655,14 +1744,30 @@ class RPC:
 
     @staticmethod
     def _rpc_sysinfo() -> dict[str, Any]:
+        cpu_pct = psutil.cpu_percent(interval=0.1, percpu=True)
+        load_avg = psutil.getloadavg()
         return {
-            "cpu_pct": psutil.cpu_percent(interval=1, percpu=True),
+            "cpu_pct": cpu_pct,  # Deprecated, use cpu_load instead
+            "cpu_load": [
+                {
+                    "cpu": idx,
+                    "pct": pct,
+                }
+                for idx, pct in enumerate(cpu_pct)
+            ],
+            "cpu_avg": sum(cpu_pct) / len(cpu_pct) if cpu_pct else 0.0,
+            "cpu_load_avg": {
+                "1m": load_avg[0],
+                "5m": load_avg[1],
+                "15m": load_avg[2],
+            },
+            "cpu_count": len(cpu_pct),
             "ram_pct": psutil.virtual_memory().percent,
         }
 
     def health(self) -> dict[str, str | int | None]:
         last_p = self._freqtrade.last_process
-        res: dict[str, None | str | int] = {
+        res: dict[str, str | int | None] = {
             "last_process": None,
             "last_process_loc": None,
             "last_process_ts": None,
