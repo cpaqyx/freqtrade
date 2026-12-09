@@ -20,12 +20,13 @@ if not exist "%CFG%" (
 echo ========================================
 echo 下载K线数据 - 现货 spot.json
 echo 周期: 1d 1h 5m 1m
-echo 范围: 交易所全部可用历史(不指定天数)
+echo 范围: 交易所全部可用历史(尽可能多)
 echo 交易对: 9 个
+echo 说明: 全量历史数据量大、耗时较长,请耐心等待
 echo ========================================
 echo.
 
-"%PY%" -m freqtrade download-data -c "%CFG%" --timeframes 1d 1h 5m 1m --trading-mode spot --data-format-ohlcv feather
+"%PY%" -m freqtrade download-data -c "%CFG%" --timeframes 1d 1h 5m 1m --trading-mode spot --data-format-ohlcv feather --days 10000 --prepend
 
 echo.
 echo ========================================
