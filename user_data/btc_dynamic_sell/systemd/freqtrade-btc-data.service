@@ -1,0 +1,13 @@
+[Unit]
+Description=Update BtcDynamicSell aux/futures data (after UTC 00:00)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/git/freqtrade
+ExecStart=/opt/git/freqtrade/user_data/btc_dynamic_sell/update_live_data.sh
+StandardOutput=append:/opt/git/freqtrade/logs/data_update.log
+StandardError=append:/opt/git/freqtrade/logs/data_update.log

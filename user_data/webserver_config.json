@@ -39,14 +39,24 @@
       "rateLimit": 1000
     },
     "pair_whitelist": [
-      "ETH/USDT:USDT","BTC/USDT:USDT","SOL/USDT:USDT","XRP/USDT:USDT","ADA/USDT:USDT","DOGE/USDT:USDT","SUI/USDT:USDT","TRX/USDT:USDT","ENA/USDT:USDT"
+      "ETH/USDT:USDT",
+      "BTC/USDT:USDT",
+      "SOL/USDT:USDT",
+      "XRP/USDT:USDT",
+      "ADA/USDT:USDT",
+      "DOGE/USDT:USDT",
+      "SUI/USDT:USDT",
+      "TRX/USDT:USDT",
+      "ENA/USDT:USDT"
     ]
   },
   "trading_mode": "futures",
   "margin_mode": "isolated",
   "fee": 0.0004,
   "pairlists": [
-        {"method": "StaticPairList"}
+    {
+      "method": "StaticPairList"
+    }
   ],
   "telegram": {
     "enabled": false,
@@ -56,7 +66,7 @@
   "api_server": {
     "enabled": true,
     "listen_ip_address": "127.0.0.1",
-    "listen_port": 8080,
+    "listen_port": 9002,
     "verbosity": "error",
     "jwt_secret_key": "freqtrade_local_ui_jwt_secret_webserver_2026",
     "CORS_origins": [
@@ -74,7 +84,6 @@
   "internals": {
     "process_throttle_secs": 5
   },
-  "strategy_path": "user_data/strategies/",
   "db_url": "sqlite:///tradesv3.sqlite",
   "user_data_dir": "user_data",
   "ui": {
@@ -82,14 +91,30 @@
   },
   "plot_config": {
     "main_plot": {
-      "close": {"color": "blue"},
-      "bb_upperband": {"color": "red"},
-      "bb_lowerband": {"color": "green"}
+      "close": {
+        "color": "blue"
+      },
+      "bb_upperband": {
+        "color": "red"
+      },
+      "bb_lowerband": {
+        "color": "green"
+      }
     },
     "subplots": {
-      "RSI": {"rsi": {"color": "orange"}},
-      "MACD": {"macd": {"color": "blue"}, "macdsignal": {"color": "red"}}
+      "RSI": {
+        "rsi": {
+          "color": "orange"
+        }
+      },
+      "MACD": {
+        "macd": {
+          "color": "blue"
+        },
+        "macdsignal": {
+          "color": "red"
+        }
+      }
     }
   }
 }
-

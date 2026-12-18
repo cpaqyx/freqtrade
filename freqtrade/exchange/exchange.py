@@ -1123,6 +1123,10 @@ class Exchange(LoggingMixin):
         return self._get_stake_amount_limit(pair, price, stoploss, "min", leverage)
 
     def get_max_pair_stake_amount(self, pair: str, price: float, leverage: float = 1.0) -> float:
+        # Backtest/alignment switch: ignore exchange per-order/leverage-tier caps so
+        # "unlimited" stake can use the full available balance (qlib full-equity compounding).
+        if self._config.get("ignore_stake_limits", False):
+            return float("inf")
         max_stake_amount = self._get_stake_amount_limit(pair, price, 0.0, "max", leverage)
         if max_stake_amount is None:
             # * Should never be executed
@@ -3914,6 +3918,8 @@ class Exchange(LoggingMixin):
         if self.trading_mode == TradingMode.SPOT:
             return 1.0
 
+        if self._config.get("ignore_stake_limits", False):
+            return 1.0
         if self.trading_mode == TradingMode.FUTURES:
             # Checks and edge cases
             if stake_amount is None:

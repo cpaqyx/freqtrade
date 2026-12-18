@@ -1,0 +1,102 @@
+{
+  "$schema": "https://schema.freqtrade.io/schema.json",
+  "max_open_trades": 1,
+  "stake_currency": "USDT",
+  "stake_amount": "unlimited",
+  "tradable_balance_ratio": 0.99,
+  "fiat_display_currency": "USD",
+  "dry_run": false,
+  "dry_run_wallet": 10000,
+  "cancel_open_orders_on_exit": true,
+  "timeframe": "1d",
+  "trading_mode": "futures",
+  "margin_mode": "isolated",
+  "liquidation_buffer": 0.05,
+  "fee": 0.00035,
+  "btc_alignment_mode": false,
+  "btc_model_mode": "live",
+  "btc_scheme": "annual",
+  "btc_model_root": "user_data/models/btc_dynamic_sell_btc",
+  "btc_funding_csv": "user_data/data_btc_live/funding_rate_BTCUSDT.csv",
+  "btc_fear_greed_csv": "user_data/data_btc_live/fear_greed_index.csv",
+  "unfilledtimeout": {
+    "entry": 10,
+    "exit": 10,
+    "exit_timeout_count": 0,
+    "unit": "minutes"
+  },
+  "entry_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0,
+    "check_depth_of_market": {
+      "enabled": false,
+      "bids_to_ask_delta": 1
+    }
+  },
+  "exit_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0
+  },
+  "exchange": {
+    "name": "binance",
+    "key": "YOUR_BINANCE_API_KEY",
+    "secret": "YOUR_BINANCE_API_SECRET",
+    "pair_whitelist": [
+      "BTC/USDT:USDT"
+    ],
+    "ccxt_config": {
+      "enableRateLimit": true,
+      "httpsProxy": "http://127.0.0.1:7890",
+      "wsProxy": "http://127.0.0.1:7890"
+    },
+    "ccxt_async_config": {
+      "enableRateLimit": true,
+      "httpsProxy": "http://127.0.0.1:7890",
+      "wsProxy": "http://127.0.0.1:7890",
+      "aiohttp_trust_env": true
+    },
+    "markets_refresh_interval": 5
+  },
+  "pairlists": [
+    {
+      "method": "StaticPairList"
+    }
+  ],
+  "api_server": {
+    "enabled": true,
+    "listen_ip_address": "127.0.0.1",
+    "listen_port": 8086,
+    "verbosity": "error",
+    "jwt_secret_key": "btc_dynamic_sell_live_jwt_secret_2026",
+    "CORS_origins": [
+      "http://127.0.0.1:3000",
+      "http://localhost:3000",
+      "http://127.0.0.1:5173",
+      "http://localhost:5173",
+      "http://127.0.0.1:9002",
+      "http://localhost:9002"
+    ],
+    "username": "admin",
+    "password": "admin123"
+  },
+  "bot_name": "btc_dynamic_sell_live",
+  "initial_state": "running",
+  "force_entry_enable": false,
+  "internals": {
+    "process_throttle_secs": 30
+  },
+  "strategy": "BtcDynamicSell",
+  "strategy_path": "user_data/strategies",
+  "db_url": "sqlite:///tradesv3_btc_dynamic_live.sqlite",
+  "user_data_dir": "user_data",
+  "data_dir": "user_data/data",
+  "http_proxy": "http://127.0.0.1:7890",
+  "https_proxy": "http://127.0.0.1:7890",
+  "btc_auto_update": true,
+  "btc_update_interval_sec": 900,
+  "btc_update_proxy": "http://127.0.0.1:7890"
+}

@@ -1,0 +1,4449 @@
+{
+  "generated_at": "2026-12-18T17:56:36",
+  "qlib_root": "E:\\git\\qlib",
+  "symbol": "BTCUSDT",
+  "freq": "day",
+  "live": {
+    "scheme": "annual",
+    "fold": "2026",
+    "train_start": "2017-08-17 00:00:00",
+    "train_end": "2024-12-31 00:00:00",
+    "valid_start": "2025-01-01 00:00:00",
+    "valid_end": "2025-12-31 00:00:00",
+    "test_start": "2026-01-01 00:00:00",
+    "test_end": "2026-12-31 00:00:00",
+    "sides": {
+      "long": {
+        "dir": "schemes/annual/2026/long",
+        "alpha": 0.25,
+        "best_iter": 1,
+        "threshold": 0.0017371783808103434,
+        "n_features": 36,
+        "test_start": "2026-01-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      },
+      "short": {
+        "dir": "schemes/annual/2026/short",
+        "alpha": 0.25,
+        "best_iter": 60,
+        "threshold": -0.004010379712003791,
+        "n_features": 35,
+        "test_start": "2026-01-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      }
+    }
+  },
+  "schemes": {
+    "annual": {
+      "folds": [
+        {
+          "fold": "2021",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2019-12-31 00:00:00",
+          "valid_start": "2020-01-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2021/long",
+              "alpha": 0.25,
+              "best_iter": 116,
+              "threshold": 0.0011221014893978555,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2021/short",
+              "alpha": 0.75,
+              "best_iter": 32,
+              "threshold": -0.00443144366667461,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2022/long",
+              "alpha": 1.0,
+              "best_iter": 536,
+              "threshold": -0.0057855476342712885,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2022/short",
+              "alpha": 0.5,
+              "best_iter": 452,
+              "threshold": -0.00583351191799755,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2023/long",
+              "alpha": 0.25,
+              "best_iter": 91,
+              "threshold": -0.0019842984515087833,
+              "n_features": 35,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2023/short",
+              "alpha": 0.5,
+              "best_iter": 5,
+              "threshold": -0.0036245351950969437,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2024/long",
+              "alpha": 0.25,
+              "best_iter": 408,
+              "threshold": 0.007406820521649528,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2024/short",
+              "alpha": 0.5,
+              "best_iter": 232,
+              "threshold": -0.0038415361033640786,
+              "n_features": 35,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2025/long",
+              "alpha": 0.75,
+              "best_iter": 451,
+              "threshold": -0.0028183746179850323,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2025/short",
+              "alpha": 0.5,
+              "best_iter": 242,
+              "threshold": -0.002117277523068479,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2026/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0017371783808103434,
+              "n_features": 36,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2026/short",
+              "alpha": 0.25,
+              "best_iter": 60,
+              "threshold": -0.004010379712003791,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "annual_w3": {
+      "folds": [
+        {
+          "fold": "2021",
+          "train_start": "2017-01-01 00:00:00",
+          "train_end": "2019-12-31 00:00:00",
+          "valid_start": "2020-01-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2021/long",
+              "alpha": 0.25,
+              "best_iter": 116,
+              "threshold": 0.0011221014893978555,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2021/short",
+              "alpha": 0.75,
+              "best_iter": 32,
+              "threshold": -0.00443144366667461,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022",
+          "train_start": "2018-01-01 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2022/long",
+              "alpha": 1.0,
+              "best_iter": 1318,
+              "threshold": -0.006003932255029447,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2022/short",
+              "alpha": 0.75,
+              "best_iter": 267,
+              "threshold": -0.005373810774400042,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023",
+          "train_start": "2019-01-01 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2023/long",
+              "alpha": 0.25,
+              "best_iter": 89,
+              "threshold": -0.0031071005228906316,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2023/short",
+              "alpha": 1.0,
+              "best_iter": 78,
+              "threshold": -0.005224344074240789,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024",
+          "train_start": "2020-01-01 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2024/long",
+              "alpha": 0.25,
+              "best_iter": 327,
+              "threshold": 0.0037478027692294047,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2024/short",
+              "alpha": 0.5,
+              "best_iter": 54,
+              "threshold": -0.003605066088614565,
+              "n_features": 35,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025",
+          "train_start": "2021-01-01 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2025/long",
+              "alpha": 0.25,
+              "best_iter": 335,
+              "threshold": -0.001572458469289583,
+              "n_features": 37,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2025/short",
+              "alpha": 0.5,
+              "best_iter": 81,
+              "threshold": -0.0008034992873994138,
+              "n_features": 39,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026",
+          "train_start": "2022-01-01 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w3/2026/long",
+              "alpha": 0.25,
+              "best_iter": 36,
+              "threshold": 0.004720890272618541,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w3/2026/short",
+              "alpha": 0.25,
+              "best_iter": 95,
+              "threshold": -0.005063431549596568,
+              "n_features": 36,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "annual_w2": {
+      "folds": [
+        {
+          "fold": "2021",
+          "train_start": "2018-01-01 00:00:00",
+          "train_end": "2019-12-31 00:00:00",
+          "valid_start": "2020-01-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2021/long",
+              "alpha": 0.5,
+              "best_iter": 199,
+              "threshold": 0.0002501506444166628,
+              "n_features": 33,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2021/short",
+              "alpha": 1.0,
+              "best_iter": 1118,
+              "threshold": -0.00460795416799965,
+              "n_features": 33,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022",
+          "train_start": "2019-01-01 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2022/long",
+              "alpha": 1.0,
+              "best_iter": 1643,
+              "threshold": -0.004104434474586688,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2022/short",
+              "alpha": 0.75,
+              "best_iter": 1140,
+              "threshold": -0.004692324754818677,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023",
+          "train_start": "2020-01-01 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2023/long",
+              "alpha": 0.25,
+              "best_iter": 71,
+              "threshold": 0.005073564433609207,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2023/short",
+              "alpha": 0.5,
+              "best_iter": 24,
+              "threshold": -0.00497303528649449,
+              "n_features": 36,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024",
+          "train_start": "2021-01-01 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2024/long",
+              "alpha": 0.25,
+              "best_iter": 94,
+              "threshold": -0.006449839159508572,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2024/short",
+              "alpha": 0.5,
+              "best_iter": 1,
+              "threshold": -0.0006781697036672499,
+              "n_features": 35,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025",
+          "train_start": "2022-01-01 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2025/long",
+              "alpha": 0.5,
+              "best_iter": 457,
+              "threshold": -0.0021372898660437342,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2025/short",
+              "alpha": 1.0,
+              "best_iter": 136,
+              "threshold": -0.004036133235403479,
+              "n_features": 33,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026",
+          "train_start": "2023-01-01 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual_w2/2026/long",
+              "alpha": 0.25,
+              "best_iter": 54,
+              "threshold": 0.008289963885016106,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual_w2/2026/short",
+              "alpha": 0.25,
+              "best_iter": 41,
+              "threshold": -0.005926595734303066,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "semi": {
+      "folds": [
+        {
+          "fold": "2021-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-06-30 00:00:00",
+          "valid_start": "2020-07-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2021_H1/long",
+              "alpha": 0.5,
+              "best_iter": 570,
+              "threshold": 0.003754213696034189,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2021_H1/short",
+              "alpha": 1.0,
+              "best_iter": 365,
+              "threshold": -0.005827469727316193,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-06-30 00:00:00",
+          "test_start": "2021-07-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2021_H2/long",
+              "alpha": 0.75,
+              "best_iter": 536,
+              "threshold": -0.005204240729105834,
+              "n_features": 34,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2021_H2/short",
+              "alpha": 0.5,
+              "best_iter": 103,
+              "threshold": -0.005924906799937604,
+              "n_features": 31,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-06-30 00:00:00",
+          "valid_start": "2021-07-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2022_H1/long",
+              "alpha": 0.5,
+              "best_iter": 454,
+              "threshold": -0.005332424057373915,
+              "n_features": 38,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2022_H1/short",
+              "alpha": 0.5,
+              "best_iter": 799,
+              "threshold": -0.008172427944361491,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-06-30 00:00:00",
+          "test_start": "2022-07-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2022_H2/long",
+              "alpha": 0.75,
+              "best_iter": 42,
+              "threshold": -0.0051021387090955375,
+              "n_features": 35,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2022_H2/short",
+              "alpha": 1.0,
+              "best_iter": 180,
+              "threshold": -0.005353318904142149,
+              "n_features": 37,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-06-30 00:00:00",
+          "valid_start": "2022-07-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2023_H1/long",
+              "alpha": 0.25,
+              "best_iter": 570,
+              "threshold": -0.0008924103770722541,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2023_H1/short",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": -0.0009528061408734613,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-06-30 00:00:00",
+          "test_start": "2023-07-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2023_H2/long",
+              "alpha": 0.25,
+              "best_iter": 377,
+              "threshold": 0.0027088976293375405,
+              "n_features": 37,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2023_H2/short",
+              "alpha": 0.75,
+              "best_iter": 24,
+              "threshold": -0.0038607927678556402,
+              "n_features": 35,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-06-30 00:00:00",
+          "valid_start": "2023-07-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2024_H1/long",
+              "alpha": 0.75,
+              "best_iter": 461,
+              "threshold": 0.001843776421171103,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2024_H1/short",
+              "alpha": 0.25,
+              "best_iter": 590,
+              "threshold": -0.005819949502339261,
+              "n_features": 34,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-06-30 00:00:00",
+          "test_start": "2024-07-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2024_H2/long",
+              "alpha": 0.25,
+              "best_iter": 216,
+              "threshold": 0.001193627982715129,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2024_H2/short",
+              "alpha": 0.75,
+              "best_iter": 583,
+              "threshold": -0.0031548288573712046,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-06-30 00:00:00",
+          "valid_start": "2024-07-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2025_H1/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0015747281677537218,
+              "n_features": 37,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2025_H1/short",
+              "alpha": 0.25,
+              "best_iter": 232,
+              "threshold": -0.002137222630924205,
+              "n_features": 35,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-06-30 00:00:00",
+          "test_start": "2025-07-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2025_H2/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0017371783808103434,
+              "n_features": 37,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2025_H2/short",
+              "alpha": 0.25,
+              "best_iter": 147,
+              "threshold": -0.005290632279936553,
+              "n_features": 36,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-H1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-06-30 00:00:00",
+          "valid_start": "2025-07-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2026_H1/long",
+              "alpha": 0.25,
+              "best_iter": 2,
+              "threshold": 0.0014438661693637347,
+              "n_features": 38,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2026_H1/short",
+              "alpha": 1.0,
+              "best_iter": 1114,
+              "threshold": -0.0038338343468366466,
+              "n_features": 37,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-H2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-12-31 00:00:00",
+          "valid_start": "2026-01-01 00:00:00",
+          "valid_end": "2026-06-30 00:00:00",
+          "test_start": "2026-07-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/semi/2026_H2/long",
+              "alpha": 0.5,
+              "best_iter": 35,
+              "threshold": -0.0015642997704558674,
+              "n_features": 38,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/semi/2026_H2/short",
+              "alpha": 0.25,
+              "best_iter": 479,
+              "threshold": -0.008180338690597023,
+              "n_features": 37,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "quarter": {
+      "folds": [
+        {
+          "fold": "2021-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2019-12-31 00:00:00",
+          "valid_start": "2020-01-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2021_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 116,
+              "threshold": 0.0011221014893978555,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2021_Q1/short",
+              "alpha": 0.75,
+              "best_iter": 32,
+              "threshold": -0.00443144366667461,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-03-31 00:00:00",
+          "valid_start": "2020-04-01 00:00:00",
+          "valid_end": "2021-03-31 00:00:00",
+          "test_start": "2021-04-01 00:00:00",
+          "test_end": "2021-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2021_Q2/long",
+              "alpha": 0.5,
+              "best_iter": 218,
+              "threshold": 0.00037041203880696657,
+              "n_features": 34,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2021_Q2/short",
+              "alpha": 0.75,
+              "best_iter": 22,
+              "threshold": -0.004215639924892771,
+              "n_features": 31,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-06-30 00:00:00",
+          "valid_start": "2020-07-01 00:00:00",
+          "valid_end": "2021-06-30 00:00:00",
+          "test_start": "2021-07-01 00:00:00",
+          "test_end": "2021-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2021_Q3/long",
+              "alpha": 0.75,
+              "best_iter": 681,
+              "threshold": -0.002940636885584367,
+              "n_features": 34,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2021_Q3/short",
+              "alpha": 0.75,
+              "best_iter": 111,
+              "threshold": -0.005461330150571062,
+              "n_features": 32,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-09-30 00:00:00",
+          "valid_start": "2020-10-01 00:00:00",
+          "valid_end": "2021-09-30 00:00:00",
+          "test_start": "2021-10-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2021_Q4/long",
+              "alpha": 0.5,
+              "best_iter": 716,
+              "threshold": -0.004106138218920247,
+              "n_features": 35,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2021_Q4/short",
+              "alpha": 0.5,
+              "best_iter": 354,
+              "threshold": -0.005502695128678096,
+              "n_features": 31,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2022_Q1/long",
+              "alpha": 1.0,
+              "best_iter": 536,
+              "threshold": -0.0057855476342712885,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2022_Q1/short",
+              "alpha": 0.5,
+              "best_iter": 452,
+              "threshold": -0.00583351191799755,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-03-31 00:00:00",
+          "valid_start": "2021-04-01 00:00:00",
+          "valid_end": "2022-03-31 00:00:00",
+          "test_start": "2022-04-01 00:00:00",
+          "test_end": "2022-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2022_Q2/long",
+              "alpha": 1.0,
+              "best_iter": 128,
+              "threshold": -0.005322095923431526,
+              "n_features": 37,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2022_Q2/short",
+              "alpha": 0.5,
+              "best_iter": 190,
+              "threshold": -0.006268170834541713,
+              "n_features": 36,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-06-30 00:00:00",
+          "valid_start": "2021-07-01 00:00:00",
+          "valid_end": "2022-06-30 00:00:00",
+          "test_start": "2022-07-01 00:00:00",
+          "test_end": "2022-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2022_Q3/long",
+              "alpha": 0.25,
+              "best_iter": 24,
+              "threshold": -0.0010386388213942308,
+              "n_features": 38,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2022_Q3/short",
+              "alpha": 1.0,
+              "best_iter": 549,
+              "threshold": -0.006122874656159621,
+              "n_features": 37,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-09-30 00:00:00",
+          "valid_start": "2021-10-01 00:00:00",
+          "valid_end": "2022-09-30 00:00:00",
+          "test_start": "2022-10-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2022_Q4/long",
+              "alpha": 0.75,
+              "best_iter": 72,
+              "threshold": -0.005860809074580154,
+              "n_features": 37,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2022_Q4/short",
+              "alpha": 0.75,
+              "best_iter": 444,
+              "threshold": -0.005542727536140295,
+              "n_features": 37,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2023_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 91,
+              "threshold": -0.0019842984515087833,
+              "n_features": 35,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2023_Q1/short",
+              "alpha": 0.5,
+              "best_iter": 5,
+              "threshold": -0.0036245351950969437,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-03-31 00:00:00",
+          "valid_start": "2022-04-01 00:00:00",
+          "valid_end": "2023-03-31 00:00:00",
+          "test_start": "2023-04-01 00:00:00",
+          "test_end": "2023-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2023_Q2/long",
+              "alpha": 0.25,
+              "best_iter": 339,
+              "threshold": 0.002863753244199091,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2023_Q2/short",
+              "alpha": 0.25,
+              "best_iter": 20,
+              "threshold": -0.001573618730515205,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-06-30 00:00:00",
+          "valid_start": "2022-07-01 00:00:00",
+          "valid_end": "2023-06-30 00:00:00",
+          "test_start": "2023-07-01 00:00:00",
+          "test_end": "2023-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2023_Q3/long",
+              "alpha": 0.25,
+              "best_iter": 111,
+              "threshold": 0.0032909706933717305,
+              "n_features": 37,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2023_Q3/short",
+              "alpha": 1.0,
+              "best_iter": 15,
+              "threshold": -0.004825833529026537,
+              "n_features": 38,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-09-30 00:00:00",
+          "valid_start": "2022-10-01 00:00:00",
+          "valid_end": "2023-09-30 00:00:00",
+          "test_start": "2023-10-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2023_Q4/long",
+              "alpha": 0.25,
+              "best_iter": 93,
+              "threshold": 0.005113870434753467,
+              "n_features": 37,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2023_Q4/short",
+              "alpha": 0.75,
+              "best_iter": 35,
+              "threshold": -0.0030618995198229398,
+              "n_features": 37,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2024_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 408,
+              "threshold": 0.007406820521649528,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2024_Q1/short",
+              "alpha": 0.5,
+              "best_iter": 232,
+              "threshold": -0.0038415361033640786,
+              "n_features": 35,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-03-31 00:00:00",
+          "valid_start": "2023-04-01 00:00:00",
+          "valid_end": "2024-03-31 00:00:00",
+          "test_start": "2024-04-01 00:00:00",
+          "test_end": "2024-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2024_Q2/long",
+              "alpha": 1.0,
+              "best_iter": 401,
+              "threshold": -0.0006203842250558097,
+              "n_features": 37,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2024_Q2/short",
+              "alpha": 1.0,
+              "best_iter": 60,
+              "threshold": -0.004158408739951965,
+              "n_features": 36,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-06-30 00:00:00",
+          "valid_start": "2023-07-01 00:00:00",
+          "valid_end": "2024-06-30 00:00:00",
+          "test_start": "2024-07-01 00:00:00",
+          "test_end": "2024-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2024_Q3/long",
+              "alpha": 1.0,
+              "best_iter": 587,
+              "threshold": -0.0011497365263183359,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2024_Q3/short",
+              "alpha": 0.75,
+              "best_iter": 293,
+              "threshold": -0.004055307268442955,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-09-30 00:00:00",
+          "valid_start": "2023-10-01 00:00:00",
+          "valid_end": "2024-09-30 00:00:00",
+          "test_start": "2024-10-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2024_Q4/long",
+              "alpha": 0.5,
+              "best_iter": 429,
+              "threshold": -0.00012876545729100018,
+              "n_features": 37,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2024_Q4/short",
+              "alpha": 0.25,
+              "best_iter": 223,
+              "threshold": -0.0007802855161063943,
+              "n_features": 35,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2025_Q1/long",
+              "alpha": 0.75,
+              "best_iter": 451,
+              "threshold": -0.0028183746179850323,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2025_Q1/short",
+              "alpha": 0.5,
+              "best_iter": 242,
+              "threshold": -0.002117277523068479,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-03-31 00:00:00",
+          "valid_start": "2024-04-01 00:00:00",
+          "valid_end": "2025-03-31 00:00:00",
+          "test_start": "2025-04-01 00:00:00",
+          "test_end": "2025-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2025_Q2/long",
+              "alpha": 0.25,
+              "best_iter": 2,
+              "threshold": 0.0018228163376986521,
+              "n_features": 35,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2025_Q2/short",
+              "alpha": 0.5,
+              "best_iter": 85,
+              "threshold": -0.0036777365241546143,
+              "n_features": 35,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-06-30 00:00:00",
+          "valid_start": "2024-07-01 00:00:00",
+          "valid_end": "2025-06-30 00:00:00",
+          "test_start": "2025-07-01 00:00:00",
+          "test_end": "2025-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2025_Q3/long",
+              "alpha": 0.75,
+              "best_iter": 27,
+              "threshold": -0.003029446286164124,
+              "n_features": 37,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2025_Q3/short",
+              "alpha": 1.0,
+              "best_iter": 20,
+              "threshold": -0.004906018771841039,
+              "n_features": 36,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-09-30 00:00:00",
+          "valid_start": "2024-10-01 00:00:00",
+          "valid_end": "2025-09-30 00:00:00",
+          "test_start": "2025-10-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2025_Q4/long",
+              "alpha": 0.25,
+              "best_iter": 3,
+              "threshold": 0.0015551945708000598,
+              "n_features": 36,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2025_Q4/short",
+              "alpha": 0.5,
+              "best_iter": 79,
+              "threshold": -0.004023806144275147,
+              "n_features": 37,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2026_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0017371783808103434,
+              "n_features": 36,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2026_Q1/short",
+              "alpha": 0.25,
+              "best_iter": 60,
+              "threshold": -0.004010379712003791,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-03-31 00:00:00",
+          "valid_start": "2025-04-01 00:00:00",
+          "valid_end": "2026-03-31 00:00:00",
+          "test_start": "2026-04-01 00:00:00",
+          "test_end": "2026-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2026_Q2/long",
+              "alpha": 0.75,
+              "best_iter": 16,
+              "threshold": -0.003213441764504123,
+              "n_features": 37,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2026_Q2/short",
+              "alpha": 0.5,
+              "best_iter": 234,
+              "threshold": -0.005700627098812194,
+              "n_features": 35,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-06-30 00:00:00",
+          "valid_start": "2025-07-01 00:00:00",
+          "valid_end": "2026-06-30 00:00:00",
+          "test_start": "2026-07-01 00:00:00",
+          "test_end": "2026-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2026_Q3/long",
+              "alpha": 0.5,
+              "best_iter": 1,
+              "threshold": -0.0015988859455553196,
+              "n_features": 38,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2026_Q3/short",
+              "alpha": 0.25,
+              "best_iter": 406,
+              "threshold": -0.006661749796927019,
+              "n_features": 37,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-09-30 00:00:00",
+          "valid_start": "2025-10-01 00:00:00",
+          "valid_end": "2026-09-30 00:00:00",
+          "test_start": "2026-10-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter/2026_Q4/long",
+              "alpha": 0.25,
+              "best_iter": 602,
+              "threshold": 0.005709352838525595,
+              "n_features": 37,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter/2026_Q4/short",
+              "alpha": 0.75,
+              "best_iter": 257,
+              "threshold": -0.005584894721073675,
+              "n_features": 36,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "quarter_v6": {
+      "folds": [
+        {
+          "fold": "2021-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-06-30 00:00:00",
+          "valid_start": "2020-07-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2021_Q1/long",
+              "alpha": 0.5,
+              "best_iter": 570,
+              "threshold": 0.003754213696034189,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2021_Q1/short",
+              "alpha": 1.0,
+              "best_iter": 365,
+              "threshold": -0.005827469727316193,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-09-30 00:00:00",
+          "valid_start": "2020-10-01 00:00:00",
+          "valid_end": "2021-03-31 00:00:00",
+          "test_start": "2021-04-01 00:00:00",
+          "test_end": "2021-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2021_Q2/long",
+              "alpha": 0.25,
+              "best_iter": 480,
+              "threshold": 0.0029991501145450166,
+              "n_features": 35,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2021_Q2/short",
+              "alpha": 0.25,
+              "best_iter": 122,
+              "threshold": -0.0026807592799653456,
+              "n_features": 34,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-06-30 00:00:00",
+          "test_start": "2021-07-01 00:00:00",
+          "test_end": "2021-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2021_Q3/long",
+              "alpha": 0.75,
+              "best_iter": 536,
+              "threshold": -0.005204240729105834,
+              "n_features": 34,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2021_Q3/short",
+              "alpha": 0.5,
+              "best_iter": 103,
+              "threshold": -0.005924906799937604,
+              "n_features": 31,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-03-31 00:00:00",
+          "valid_start": "2021-04-01 00:00:00",
+          "valid_end": "2021-09-30 00:00:00",
+          "test_start": "2021-10-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2021_Q4/long",
+              "alpha": 0.75,
+              "best_iter": 321,
+              "threshold": -0.004653196752272848,
+              "n_features": 37,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2021_Q4/short",
+              "alpha": 0.75,
+              "best_iter": 94,
+              "threshold": -0.005678878963086901,
+              "n_features": 36,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-06-30 00:00:00",
+          "valid_start": "2021-07-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2022_Q1/long",
+              "alpha": 0.5,
+              "best_iter": 454,
+              "threshold": -0.005332424057373915,
+              "n_features": 38,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2022_Q1/short",
+              "alpha": 0.5,
+              "best_iter": 799,
+              "threshold": -0.008172427944361491,
+              "n_features": 37,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-09-30 00:00:00",
+          "valid_start": "2021-10-01 00:00:00",
+          "valid_end": "2022-03-31 00:00:00",
+          "test_start": "2022-04-01 00:00:00",
+          "test_end": "2022-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2022_Q2/long",
+              "alpha": 0.5,
+              "best_iter": 103,
+              "threshold": -0.006319486224633313,
+              "n_features": 37,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2022_Q2/short",
+              "alpha": 0.75,
+              "best_iter": 479,
+              "threshold": -0.004780567329072128,
+              "n_features": 37,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-06-30 00:00:00",
+          "test_start": "2022-07-01 00:00:00",
+          "test_end": "2022-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2022_Q3/long",
+              "alpha": 0.75,
+              "best_iter": 42,
+              "threshold": -0.0051021387090955375,
+              "n_features": 35,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2022_Q3/short",
+              "alpha": 1.0,
+              "best_iter": 180,
+              "threshold": -0.005353318904142149,
+              "n_features": 37,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-03-31 00:00:00",
+          "valid_start": "2022-04-01 00:00:00",
+          "valid_end": "2022-09-30 00:00:00",
+          "test_start": "2022-10-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2022_Q4/long",
+              "alpha": 1.0,
+              "best_iter": 45,
+              "threshold": -0.006031855282753338,
+              "n_features": 36,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2022_Q4/short",
+              "alpha": 0.5,
+              "best_iter": 160,
+              "threshold": -0.002736948925820813,
+              "n_features": 36,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-06-30 00:00:00",
+          "valid_start": "2022-07-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2023_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 570,
+              "threshold": -0.0008924103770722541,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2023_Q1/short",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": -0.0009528061408734613,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-09-30 00:00:00",
+          "valid_start": "2022-10-01 00:00:00",
+          "valid_end": "2023-03-31 00:00:00",
+          "test_start": "2023-04-01 00:00:00",
+          "test_end": "2023-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2023_Q2/long",
+              "alpha": 0.25,
+              "best_iter": 527,
+              "threshold": 0.007116365272551776,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2023_Q2/short",
+              "alpha": 0.25,
+              "best_iter": 214,
+              "threshold": -0.0026665104740992707,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-06-30 00:00:00",
+          "test_start": "2023-07-01 00:00:00",
+          "test_end": "2023-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2023_Q3/long",
+              "alpha": 0.25,
+              "best_iter": 377,
+              "threshold": 0.0027088976293375405,
+              "n_features": 37,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2023_Q3/short",
+              "alpha": 0.75,
+              "best_iter": 24,
+              "threshold": -0.0038607927678556402,
+              "n_features": 35,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-03-31 00:00:00",
+          "valid_start": "2023-04-01 00:00:00",
+          "valid_end": "2023-09-30 00:00:00",
+          "test_start": "2023-10-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2023_Q4/long",
+              "alpha": 0.75,
+              "best_iter": 5,
+              "threshold": -0.0035599587313023258,
+              "n_features": 35,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2023_Q4/short",
+              "alpha": 0.75,
+              "best_iter": 55,
+              "threshold": -0.0030716294697396853,
+              "n_features": 38,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-06-30 00:00:00",
+          "valid_start": "2023-07-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2024_Q1/long",
+              "alpha": 0.75,
+              "best_iter": 461,
+              "threshold": 0.001843776421171103,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2024_Q1/short",
+              "alpha": 0.25,
+              "best_iter": 590,
+              "threshold": -0.005819949502339261,
+              "n_features": 34,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-09-30 00:00:00",
+          "valid_start": "2023-10-01 00:00:00",
+          "valid_end": "2024-03-31 00:00:00",
+          "test_start": "2024-04-01 00:00:00",
+          "test_end": "2024-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2024_Q2/long",
+              "alpha": 0.5,
+              "best_iter": 229,
+              "threshold": -0.0018862701855976317,
+              "n_features": 37,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2024_Q2/short",
+              "alpha": 0.25,
+              "best_iter": 186,
+              "threshold": -0.005235551534257417,
+              "n_features": 35,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-06-30 00:00:00",
+          "test_start": "2024-07-01 00:00:00",
+          "test_end": "2024-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2024_Q3/long",
+              "alpha": 0.25,
+              "best_iter": 216,
+              "threshold": 0.001193627982715129,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2024_Q3/short",
+              "alpha": 0.75,
+              "best_iter": 583,
+              "threshold": -0.0031548288573712046,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-03-31 00:00:00",
+          "valid_start": "2024-04-01 00:00:00",
+          "valid_end": "2024-09-30 00:00:00",
+          "test_start": "2024-10-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2024_Q4/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0019456174957446404,
+              "n_features": 35,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2024_Q4/short",
+              "alpha": 0.25,
+              "best_iter": 92,
+              "threshold": -0.002207238928498231,
+              "n_features": 35,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-06-30 00:00:00",
+          "valid_start": "2024-07-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2025_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0015747281677537218,
+              "n_features": 37,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2025_Q1/short",
+              "alpha": 0.25,
+              "best_iter": 232,
+              "threshold": -0.002137222630924205,
+              "n_features": 35,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-09-30 00:00:00",
+          "valid_start": "2024-10-01 00:00:00",
+          "valid_end": "2025-03-31 00:00:00",
+          "test_start": "2025-04-01 00:00:00",
+          "test_end": "2025-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2025_Q2/long",
+              "alpha": 0.75,
+              "best_iter": 802,
+              "threshold": -0.0025941523107856196,
+              "n_features": 37,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2025_Q2/short",
+              "alpha": 0.25,
+              "best_iter": 409,
+              "threshold": -0.004243790443857675,
+              "n_features": 37,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-06-30 00:00:00",
+          "test_start": "2025-07-01 00:00:00",
+          "test_end": "2025-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2025_Q3/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0017371783808103434,
+              "n_features": 37,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2025_Q3/short",
+              "alpha": 0.25,
+              "best_iter": 147,
+              "threshold": -0.005290632279936553,
+              "n_features": 36,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-03-31 00:00:00",
+          "valid_start": "2025-04-01 00:00:00",
+          "valid_end": "2025-09-30 00:00:00",
+          "test_start": "2025-10-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2025_Q4/long",
+              "alpha": 0.75,
+              "best_iter": 19,
+              "threshold": -0.0019717065250669033,
+              "n_features": 37,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2025_Q4/short",
+              "alpha": 0.5,
+              "best_iter": 173,
+              "threshold": -0.005340340502827242,
+              "n_features": 35,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q1",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-06-30 00:00:00",
+          "valid_start": "2025-07-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2026_Q1/long",
+              "alpha": 0.25,
+              "best_iter": 2,
+              "threshold": 0.0014438661693637347,
+              "n_features": 38,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2026_Q1/short",
+              "alpha": 1.0,
+              "best_iter": 1114,
+              "threshold": -0.0038338343468366466,
+              "n_features": 37,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q2",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-09-30 00:00:00",
+          "valid_start": "2025-10-01 00:00:00",
+          "valid_end": "2026-03-31 00:00:00",
+          "test_start": "2026-04-01 00:00:00",
+          "test_end": "2026-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2026_Q2/long",
+              "alpha": 0.5,
+              "best_iter": 38,
+              "threshold": -0.002056101507115097,
+              "n_features": 37,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2026_Q2/short",
+              "alpha": 0.5,
+              "best_iter": 202,
+              "threshold": -0.005292992290398511,
+              "n_features": 37,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q3",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-12-31 00:00:00",
+          "valid_start": "2026-01-01 00:00:00",
+          "valid_end": "2026-06-30 00:00:00",
+          "test_start": "2026-07-01 00:00:00",
+          "test_end": "2026-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2026_Q3/long",
+              "alpha": 0.5,
+              "best_iter": 35,
+              "threshold": -0.0015642997704558674,
+              "n_features": 38,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2026_Q3/short",
+              "alpha": 0.25,
+              "best_iter": 479,
+              "threshold": -0.008180338690597023,
+              "n_features": 37,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2026-03-31 00:00:00",
+          "valid_start": "2026-04-01 00:00:00",
+          "valid_end": "2026-09-30 00:00:00",
+          "test_start": "2026-10-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2026_Q4/long",
+              "alpha": 0.25,
+              "best_iter": 915,
+              "threshold": 0.004502437759590041,
+              "n_features": 37,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2026_Q4/short",
+              "alpha": 0.25,
+              "best_iter": 1114,
+              "threshold": -0.0026655758162957644,
+              "n_features": 37,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "month": {
+      "folds": [
+        {
+          "fold": "2021-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2019-12-31 00:00:00",
+          "valid_start": "2020-01-01 00:00:00",
+          "valid_end": "2020-12-31 00:00:00",
+          "test_start": "2021-01-01 00:00:00",
+          "test_end": "2021-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_01/long",
+              "alpha": 0.25,
+              "best_iter": 116,
+              "threshold": 0.0011221014893978555,
+              "n_features": 34,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_01/short",
+              "alpha": 0.75,
+              "best_iter": 32,
+              "threshold": -0.00443144366667461,
+              "n_features": 32,
+              "test_start": "2021-01-01 00:00:00",
+              "test_end": "2021-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-01-31 00:00:00",
+          "valid_start": "2020-02-01 00:00:00",
+          "valid_end": "2021-01-31 00:00:00",
+          "test_start": "2021-02-01 00:00:00",
+          "test_end": "2021-02-28 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_02/long",
+              "alpha": 0.75,
+              "best_iter": 193,
+              "threshold": -0.001984433253176034,
+              "n_features": 31,
+              "test_start": "2021-02-01 00:00:00",
+              "test_end": "2021-02-28 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_02/short",
+              "alpha": 0.5,
+              "best_iter": 59,
+              "threshold": -0.00383141775935227,
+              "n_features": 34,
+              "test_start": "2021-02-01 00:00:00",
+              "test_end": "2021-02-28 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-02-29 00:00:00",
+          "valid_start": "2020-03-01 00:00:00",
+          "valid_end": "2021-02-28 00:00:00",
+          "test_start": "2021-03-01 00:00:00",
+          "test_end": "2021-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_03/long",
+              "alpha": 0.5,
+              "best_iter": 633,
+              "threshold": -0.0002580393405300116,
+              "n_features": 34,
+              "test_start": "2021-03-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_03/short",
+              "alpha": 1.0,
+              "best_iter": 399,
+              "threshold": -0.006537955208121358,
+              "n_features": 33,
+              "test_start": "2021-03-01 00:00:00",
+              "test_end": "2021-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-03-31 00:00:00",
+          "valid_start": "2020-04-01 00:00:00",
+          "valid_end": "2021-03-31 00:00:00",
+          "test_start": "2021-04-01 00:00:00",
+          "test_end": "2021-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_04/long",
+              "alpha": 0.5,
+              "best_iter": 218,
+              "threshold": 0.00037041203880696657,
+              "n_features": 34,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_04/short",
+              "alpha": 0.75,
+              "best_iter": 22,
+              "threshold": -0.004215639924892771,
+              "n_features": 31,
+              "test_start": "2021-04-01 00:00:00",
+              "test_end": "2021-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-04-30 00:00:00",
+          "valid_start": "2020-05-01 00:00:00",
+          "valid_end": "2021-04-30 00:00:00",
+          "test_start": "2021-05-01 00:00:00",
+          "test_end": "2021-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_05/long",
+              "alpha": 0.25,
+              "best_iter": 317,
+              "threshold": 0.004416581841313518,
+              "n_features": 34,
+              "test_start": "2021-05-01 00:00:00",
+              "test_end": "2021-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_05/short",
+              "alpha": 1.0,
+              "best_iter": 87,
+              "threshold": -0.005488287277825113,
+              "n_features": 32,
+              "test_start": "2021-05-01 00:00:00",
+              "test_end": "2021-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-05-31 00:00:00",
+          "valid_start": "2020-06-01 00:00:00",
+          "valid_end": "2021-05-31 00:00:00",
+          "test_start": "2021-06-01 00:00:00",
+          "test_end": "2021-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_06/long",
+              "alpha": 0.5,
+              "best_iter": 1224,
+              "threshold": -0.0020912449052150387,
+              "n_features": 34,
+              "test_start": "2021-06-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_06/short",
+              "alpha": 0.5,
+              "best_iter": 3,
+              "threshold": -0.0031286897884535746,
+              "n_features": 32,
+              "test_start": "2021-06-01 00:00:00",
+              "test_end": "2021-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-06-30 00:00:00",
+          "valid_start": "2020-07-01 00:00:00",
+          "valid_end": "2021-06-30 00:00:00",
+          "test_start": "2021-07-01 00:00:00",
+          "test_end": "2021-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_07/long",
+              "alpha": 0.75,
+              "best_iter": 681,
+              "threshold": -0.002940636885584367,
+              "n_features": 34,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_07/short",
+              "alpha": 0.75,
+              "best_iter": 111,
+              "threshold": -0.005461330150571062,
+              "n_features": 32,
+              "test_start": "2021-07-01 00:00:00",
+              "test_end": "2021-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-07-31 00:00:00",
+          "valid_start": "2020-08-01 00:00:00",
+          "valid_end": "2021-07-31 00:00:00",
+          "test_start": "2021-08-01 00:00:00",
+          "test_end": "2021-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_08/long",
+              "alpha": 0.5,
+              "best_iter": 322,
+              "threshold": -0.0006874488382647293,
+              "n_features": 34,
+              "test_start": "2021-08-01 00:00:00",
+              "test_end": "2021-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_08/short",
+              "alpha": 0.5,
+              "best_iter": 101,
+              "threshold": -0.0047483497648592365,
+              "n_features": 32,
+              "test_start": "2021-08-01 00:00:00",
+              "test_end": "2021-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-08-31 00:00:00",
+          "valid_start": "2020-09-01 00:00:00",
+          "valid_end": "2021-08-31 00:00:00",
+          "test_start": "2021-09-01 00:00:00",
+          "test_end": "2021-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_09/long",
+              "alpha": 0.5,
+              "best_iter": 931,
+              "threshold": -0.0037029842546893016,
+              "n_features": 34,
+              "test_start": "2021-09-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_09/short",
+              "alpha": 0.5,
+              "best_iter": 196,
+              "threshold": -0.005249134844386828,
+              "n_features": 33,
+              "test_start": "2021-09-01 00:00:00",
+              "test_end": "2021-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-09-30 00:00:00",
+          "valid_start": "2020-10-01 00:00:00",
+          "valid_end": "2021-09-30 00:00:00",
+          "test_start": "2021-10-01 00:00:00",
+          "test_end": "2021-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_10/long",
+              "alpha": 0.5,
+              "best_iter": 716,
+              "threshold": -0.004106138218920247,
+              "n_features": 35,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_10/short",
+              "alpha": 0.5,
+              "best_iter": 354,
+              "threshold": -0.005502695128678096,
+              "n_features": 31,
+              "test_start": "2021-10-01 00:00:00",
+              "test_end": "2021-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-10-31 00:00:00",
+          "valid_start": "2020-11-01 00:00:00",
+          "valid_end": "2021-10-31 00:00:00",
+          "test_start": "2021-11-01 00:00:00",
+          "test_end": "2021-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_11/long",
+              "alpha": 0.75,
+              "best_iter": 346,
+              "threshold": -0.004657448202764926,
+              "n_features": 34,
+              "test_start": "2021-11-01 00:00:00",
+              "test_end": "2021-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_11/short",
+              "alpha": 1.0,
+              "best_iter": 364,
+              "threshold": -0.007259475141240742,
+              "n_features": 34,
+              "test_start": "2021-11-01 00:00:00",
+              "test_end": "2021-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2021-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-11-30 00:00:00",
+          "valid_start": "2020-12-01 00:00:00",
+          "valid_end": "2021-11-30 00:00:00",
+          "test_start": "2021-12-01 00:00:00",
+          "test_end": "2021-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2021_12/long",
+              "alpha": 0.75,
+              "best_iter": 379,
+              "threshold": -0.005023687507813878,
+              "n_features": 34,
+              "test_start": "2021-12-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2021_12/short",
+              "alpha": 0.75,
+              "best_iter": 449,
+              "threshold": -0.0065570731983043504,
+              "n_features": 34,
+              "test_start": "2021-12-01 00:00:00",
+              "test_end": "2021-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2020-12-31 00:00:00",
+          "valid_start": "2021-01-01 00:00:00",
+          "valid_end": "2021-12-31 00:00:00",
+          "test_start": "2022-01-01 00:00:00",
+          "test_end": "2022-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_01/long",
+              "alpha": 1.0,
+              "best_iter": 536,
+              "threshold": -0.0057855476342712885,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_01/short",
+              "alpha": 0.5,
+              "best_iter": 452,
+              "threshold": -0.00583351191799755,
+              "n_features": 34,
+              "test_start": "2022-01-01 00:00:00",
+              "test_end": "2022-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-01-31 00:00:00",
+          "valid_start": "2021-02-01 00:00:00",
+          "valid_end": "2022-01-31 00:00:00",
+          "test_start": "2022-02-01 00:00:00",
+          "test_end": "2022-02-28 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_02/long",
+              "alpha": 0.75,
+              "best_iter": 859,
+              "threshold": -0.007181934402466639,
+              "n_features": 37,
+              "test_start": "2022-02-01 00:00:00",
+              "test_end": "2022-02-28 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_02/short",
+              "alpha": 0.75,
+              "best_iter": 1465,
+              "threshold": -0.006159634843606824,
+              "n_features": 36,
+              "test_start": "2022-02-01 00:00:00",
+              "test_end": "2022-02-28 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-02-28 00:00:00",
+          "valid_start": "2021-03-01 00:00:00",
+          "valid_end": "2022-02-28 00:00:00",
+          "test_start": "2022-03-01 00:00:00",
+          "test_end": "2022-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_03/long",
+              "alpha": 1.0,
+              "best_iter": 148,
+              "threshold": -0.00512105401662841,
+              "n_features": 37,
+              "test_start": "2022-03-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_03/short",
+              "alpha": 0.5,
+              "best_iter": 366,
+              "threshold": -0.005616028226295311,
+              "n_features": 37,
+              "test_start": "2022-03-01 00:00:00",
+              "test_end": "2022-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-03-31 00:00:00",
+          "valid_start": "2021-04-01 00:00:00",
+          "valid_end": "2022-03-31 00:00:00",
+          "test_start": "2022-04-01 00:00:00",
+          "test_end": "2022-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_04/long",
+              "alpha": 1.0,
+              "best_iter": 128,
+              "threshold": -0.005322095923431526,
+              "n_features": 37,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_04/short",
+              "alpha": 0.5,
+              "best_iter": 190,
+              "threshold": -0.006268170834541713,
+              "n_features": 36,
+              "test_start": "2022-04-01 00:00:00",
+              "test_end": "2022-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-04-30 00:00:00",
+          "valid_start": "2021-05-01 00:00:00",
+          "valid_end": "2022-04-30 00:00:00",
+          "test_start": "2022-05-01 00:00:00",
+          "test_end": "2022-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_05/long",
+              "alpha": 0.25,
+              "best_iter": 98,
+              "threshold": -0.002911916157212505,
+              "n_features": 37,
+              "test_start": "2022-05-01 00:00:00",
+              "test_end": "2022-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_05/short",
+              "alpha": 0.75,
+              "best_iter": 185,
+              "threshold": -0.005996946715969859,
+              "n_features": 37,
+              "test_start": "2022-05-01 00:00:00",
+              "test_end": "2022-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-05-31 00:00:00",
+          "valid_start": "2021-06-01 00:00:00",
+          "valid_end": "2022-05-31 00:00:00",
+          "test_start": "2022-06-01 00:00:00",
+          "test_end": "2022-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_06/long",
+              "alpha": 0.25,
+              "best_iter": 58,
+              "threshold": -0.0005777967430715909,
+              "n_features": 37,
+              "test_start": "2022-06-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_06/short",
+              "alpha": 0.5,
+              "best_iter": 119,
+              "threshold": -0.004818648195981942,
+              "n_features": 35,
+              "test_start": "2022-06-01 00:00:00",
+              "test_end": "2022-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-06-30 00:00:00",
+          "valid_start": "2021-07-01 00:00:00",
+          "valid_end": "2022-06-30 00:00:00",
+          "test_start": "2022-07-01 00:00:00",
+          "test_end": "2022-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_07/long",
+              "alpha": 0.25,
+              "best_iter": 24,
+              "threshold": -0.0010386388213942308,
+              "n_features": 38,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_07/short",
+              "alpha": 1.0,
+              "best_iter": 549,
+              "threshold": -0.006122874656159621,
+              "n_features": 37,
+              "test_start": "2022-07-01 00:00:00",
+              "test_end": "2022-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-07-31 00:00:00",
+          "valid_start": "2021-08-01 00:00:00",
+          "valid_end": "2022-07-31 00:00:00",
+          "test_start": "2022-08-01 00:00:00",
+          "test_end": "2022-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_08/long",
+              "alpha": 1.0,
+              "best_iter": 41,
+              "threshold": -0.005867675537286016,
+              "n_features": 37,
+              "test_start": "2022-08-01 00:00:00",
+              "test_end": "2022-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_08/short",
+              "alpha": 1.0,
+              "best_iter": 162,
+              "threshold": -0.005439244315382521,
+              "n_features": 37,
+              "test_start": "2022-08-01 00:00:00",
+              "test_end": "2022-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-08-31 00:00:00",
+          "valid_start": "2021-09-01 00:00:00",
+          "valid_end": "2022-08-31 00:00:00",
+          "test_start": "2022-09-01 00:00:00",
+          "test_end": "2022-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_09/long",
+              "alpha": 0.5,
+              "best_iter": 206,
+              "threshold": -0.005891401219108068,
+              "n_features": 37,
+              "test_start": "2022-09-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_09/short",
+              "alpha": 0.75,
+              "best_iter": 263,
+              "threshold": -0.00536243447179539,
+              "n_features": 37,
+              "test_start": "2022-09-01 00:00:00",
+              "test_end": "2022-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-09-30 00:00:00",
+          "valid_start": "2021-10-01 00:00:00",
+          "valid_end": "2022-09-30 00:00:00",
+          "test_start": "2022-10-01 00:00:00",
+          "test_end": "2022-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_10/long",
+              "alpha": 0.75,
+              "best_iter": 72,
+              "threshold": -0.005860809074580154,
+              "n_features": 37,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_10/short",
+              "alpha": 0.75,
+              "best_iter": 444,
+              "threshold": -0.005542727536140295,
+              "n_features": 37,
+              "test_start": "2022-10-01 00:00:00",
+              "test_end": "2022-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-10-31 00:00:00",
+          "valid_start": "2021-11-01 00:00:00",
+          "valid_end": "2022-10-31 00:00:00",
+          "test_start": "2022-11-01 00:00:00",
+          "test_end": "2022-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_11/long",
+              "alpha": 0.5,
+              "best_iter": 19,
+              "threshold": -0.003190841851320123,
+              "n_features": 35,
+              "test_start": "2022-11-01 00:00:00",
+              "test_end": "2022-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_11/short",
+              "alpha": 0.5,
+              "best_iter": 138,
+              "threshold": -0.004563387271921001,
+              "n_features": 37,
+              "test_start": "2022-11-01 00:00:00",
+              "test_end": "2022-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2022-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-11-30 00:00:00",
+          "valid_start": "2021-12-01 00:00:00",
+          "valid_end": "2022-11-30 00:00:00",
+          "test_start": "2022-12-01 00:00:00",
+          "test_end": "2022-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2022_12/long",
+              "alpha": 0.25,
+              "best_iter": 46,
+              "threshold": -0.0015223881513310397,
+              "n_features": 37,
+              "test_start": "2022-12-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2022_12/short",
+              "alpha": 0.75,
+              "best_iter": 119,
+              "threshold": -0.005273113579676222,
+              "n_features": 37,
+              "test_start": "2022-12-01 00:00:00",
+              "test_end": "2022-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2021-12-31 00:00:00",
+          "valid_start": "2022-01-01 00:00:00",
+          "valid_end": "2022-12-31 00:00:00",
+          "test_start": "2023-01-01 00:00:00",
+          "test_end": "2023-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_01/long",
+              "alpha": 0.25,
+              "best_iter": 91,
+              "threshold": -0.0019842984515087833,
+              "n_features": 35,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_01/short",
+              "alpha": 0.5,
+              "best_iter": 5,
+              "threshold": -0.0036245351950969437,
+              "n_features": 37,
+              "test_start": "2023-01-01 00:00:00",
+              "test_end": "2023-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-01-31 00:00:00",
+          "valid_start": "2022-02-01 00:00:00",
+          "valid_end": "2023-01-31 00:00:00",
+          "test_start": "2023-02-01 00:00:00",
+          "test_end": "2023-02-28 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_02/long",
+              "alpha": 0.25,
+              "best_iter": 754,
+              "threshold": -4.790911932182845e-05,
+              "n_features": 37,
+              "test_start": "2023-02-01 00:00:00",
+              "test_end": "2023-02-28 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_02/short",
+              "alpha": 0.75,
+              "best_iter": 846,
+              "threshold": -0.0051338790103412375,
+              "n_features": 37,
+              "test_start": "2023-02-01 00:00:00",
+              "test_end": "2023-02-28 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-02-28 00:00:00",
+          "valid_start": "2022-03-01 00:00:00",
+          "valid_end": "2023-02-28 00:00:00",
+          "test_start": "2023-03-01 00:00:00",
+          "test_end": "2023-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_03/long",
+              "alpha": 0.25,
+              "best_iter": 654,
+              "threshold": 0.001214919106707138,
+              "n_features": 38,
+              "test_start": "2023-03-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_03/short",
+              "alpha": 0.5,
+              "best_iter": 63,
+              "threshold": -0.0031064609575627393,
+              "n_features": 37,
+              "test_start": "2023-03-01 00:00:00",
+              "test_end": "2023-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-03-31 00:00:00",
+          "valid_start": "2022-04-01 00:00:00",
+          "valid_end": "2023-03-31 00:00:00",
+          "test_start": "2023-04-01 00:00:00",
+          "test_end": "2023-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_04/long",
+              "alpha": 0.25,
+              "best_iter": 339,
+              "threshold": 0.002863753244199091,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_04/short",
+              "alpha": 0.25,
+              "best_iter": 20,
+              "threshold": -0.001573618730515205,
+              "n_features": 37,
+              "test_start": "2023-04-01 00:00:00",
+              "test_end": "2023-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-04-30 00:00:00",
+          "valid_start": "2022-05-01 00:00:00",
+          "valid_end": "2023-04-30 00:00:00",
+          "test_start": "2023-05-01 00:00:00",
+          "test_end": "2023-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_05/long",
+              "alpha": 0.25,
+              "best_iter": 400,
+              "threshold": 0.0025901170296863387,
+              "n_features": 38,
+              "test_start": "2023-05-01 00:00:00",
+              "test_end": "2023-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_05/short",
+              "alpha": 0.75,
+              "best_iter": 235,
+              "threshold": -0.004261359380505917,
+              "n_features": 37,
+              "test_start": "2023-05-01 00:00:00",
+              "test_end": "2023-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-05-31 00:00:00",
+          "valid_start": "2022-06-01 00:00:00",
+          "valid_end": "2023-05-31 00:00:00",
+          "test_start": "2023-06-01 00:00:00",
+          "test_end": "2023-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_06/long",
+              "alpha": 0.25,
+              "best_iter": 343,
+              "threshold": 0.0013559079692384052,
+              "n_features": 38,
+              "test_start": "2023-06-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_06/short",
+              "alpha": 0.75,
+              "best_iter": 34,
+              "threshold": -0.004101509535427006,
+              "n_features": 37,
+              "test_start": "2023-06-01 00:00:00",
+              "test_end": "2023-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-06-30 00:00:00",
+          "valid_start": "2022-07-01 00:00:00",
+          "valid_end": "2023-06-30 00:00:00",
+          "test_start": "2023-07-01 00:00:00",
+          "test_end": "2023-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_07/long",
+              "alpha": 0.25,
+              "best_iter": 111,
+              "threshold": 0.0032909706933717305,
+              "n_features": 37,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_07/short",
+              "alpha": 1.0,
+              "best_iter": 15,
+              "threshold": -0.004825833529026537,
+              "n_features": 38,
+              "test_start": "2023-07-01 00:00:00",
+              "test_end": "2023-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-07-31 00:00:00",
+          "valid_start": "2022-08-01 00:00:00",
+          "valid_end": "2023-07-31 00:00:00",
+          "test_start": "2023-08-01 00:00:00",
+          "test_end": "2023-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_08/long",
+              "alpha": 0.25,
+              "best_iter": 155,
+              "threshold": 0.002627475764427504,
+              "n_features": 37,
+              "test_start": "2023-08-01 00:00:00",
+              "test_end": "2023-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_08/short",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": -0.001283555667276501,
+              "n_features": 37,
+              "test_start": "2023-08-01 00:00:00",
+              "test_end": "2023-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-08-31 00:00:00",
+          "valid_start": "2022-09-01 00:00:00",
+          "valid_end": "2023-08-31 00:00:00",
+          "test_start": "2023-09-01 00:00:00",
+          "test_end": "2023-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_09/long",
+              "alpha": 0.25,
+              "best_iter": 177,
+              "threshold": 0.005052981983290979,
+              "n_features": 37,
+              "test_start": "2023-09-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_09/short",
+              "alpha": 1.0,
+              "best_iter": 29,
+              "threshold": -0.00425519943096668,
+              "n_features": 37,
+              "test_start": "2023-09-01 00:00:00",
+              "test_end": "2023-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-09-30 00:00:00",
+          "valid_start": "2022-10-01 00:00:00",
+          "valid_end": "2023-09-30 00:00:00",
+          "test_start": "2023-10-01 00:00:00",
+          "test_end": "2023-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_10/long",
+              "alpha": 0.25,
+              "best_iter": 93,
+              "threshold": 0.005113870434753467,
+              "n_features": 37,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_10/short",
+              "alpha": 0.75,
+              "best_iter": 35,
+              "threshold": -0.0030618995198229398,
+              "n_features": 37,
+              "test_start": "2023-10-01 00:00:00",
+              "test_end": "2023-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-10-31 00:00:00",
+          "valid_start": "2022-11-01 00:00:00",
+          "valid_end": "2023-10-31 00:00:00",
+          "test_start": "2023-11-01 00:00:00",
+          "test_end": "2023-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_11/long",
+              "alpha": 0.25,
+              "best_iter": 334,
+              "threshold": 0.008756006643665428,
+              "n_features": 35,
+              "test_start": "2023-11-01 00:00:00",
+              "test_end": "2023-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_11/short",
+              "alpha": 1.0,
+              "best_iter": 96,
+              "threshold": -0.004054762732735265,
+              "n_features": 35,
+              "test_start": "2023-11-01 00:00:00",
+              "test_end": "2023-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2023-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-11-30 00:00:00",
+          "valid_start": "2022-12-01 00:00:00",
+          "valid_end": "2023-11-30 00:00:00",
+          "test_start": "2023-12-01 00:00:00",
+          "test_end": "2023-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2023_12/long",
+              "alpha": 0.25,
+              "best_iter": 644,
+              "threshold": 0.00908665012576526,
+              "n_features": 37,
+              "test_start": "2023-12-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2023_12/short",
+              "alpha": 0.75,
+              "best_iter": 183,
+              "threshold": -0.0031495926127489454,
+              "n_features": 35,
+              "test_start": "2023-12-01 00:00:00",
+              "test_end": "2023-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2023-12-31 00:00:00",
+          "test_start": "2024-01-01 00:00:00",
+          "test_end": "2024-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_01/long",
+              "alpha": 0.25,
+              "best_iter": 408,
+              "threshold": 0.007406820521649528,
+              "n_features": 37,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_01/short",
+              "alpha": 0.5,
+              "best_iter": 232,
+              "threshold": -0.0038415361033640786,
+              "n_features": 35,
+              "test_start": "2024-01-01 00:00:00",
+              "test_end": "2024-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-01-31 00:00:00",
+          "valid_start": "2023-02-01 00:00:00",
+          "valid_end": "2024-01-31 00:00:00",
+          "test_start": "2024-02-01 00:00:00",
+          "test_end": "2024-02-29 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_02/long",
+              "alpha": 0.5,
+              "best_iter": 17,
+              "threshold": -0.0004204902226439798,
+              "n_features": 39,
+              "test_start": "2024-02-01 00:00:00",
+              "test_end": "2024-02-29 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_02/short",
+              "alpha": 1.0,
+              "best_iter": 33,
+              "threshold": -0.0046066304743677304,
+              "n_features": 37,
+              "test_start": "2024-02-01 00:00:00",
+              "test_end": "2024-02-29 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-02-28 00:00:00",
+          "valid_start": "2023-03-01 00:00:00",
+          "valid_end": "2024-02-29 00:00:00",
+          "test_start": "2024-03-01 00:00:00",
+          "test_end": "2024-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_03/long",
+              "alpha": 1.0,
+              "best_iter": 209,
+              "threshold": -0.0006208294201427772,
+              "n_features": 38,
+              "test_start": "2024-03-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_03/short",
+              "alpha": 1.0,
+              "best_iter": 30,
+              "threshold": -0.004724828363026877,
+              "n_features": 37,
+              "test_start": "2024-03-01 00:00:00",
+              "test_end": "2024-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-03-31 00:00:00",
+          "valid_start": "2023-04-01 00:00:00",
+          "valid_end": "2024-03-31 00:00:00",
+          "test_start": "2024-04-01 00:00:00",
+          "test_end": "2024-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_04/long",
+              "alpha": 1.0,
+              "best_iter": 401,
+              "threshold": -0.0006203842250558097,
+              "n_features": 37,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_04/short",
+              "alpha": 1.0,
+              "best_iter": 60,
+              "threshold": -0.004158408739951965,
+              "n_features": 36,
+              "test_start": "2024-04-01 00:00:00",
+              "test_end": "2024-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-04-30 00:00:00",
+          "valid_start": "2023-05-01 00:00:00",
+          "valid_end": "2024-04-30 00:00:00",
+          "test_start": "2024-05-01 00:00:00",
+          "test_end": "2024-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_05/long",
+              "alpha": 0.75,
+              "best_iter": 621,
+              "threshold": -6.5715106046146e-05,
+              "n_features": 36,
+              "test_start": "2024-05-01 00:00:00",
+              "test_end": "2024-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_05/short",
+              "alpha": 0.5,
+              "best_iter": 195,
+              "threshold": -0.003277793708310714,
+              "n_features": 35,
+              "test_start": "2024-05-01 00:00:00",
+              "test_end": "2024-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-05-31 00:00:00",
+          "valid_start": "2023-06-01 00:00:00",
+          "valid_end": "2024-05-31 00:00:00",
+          "test_start": "2024-06-01 00:00:00",
+          "test_end": "2024-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_06/long",
+              "alpha": 0.25,
+              "best_iter": 67,
+              "threshold": 0.0025155515115939477,
+              "n_features": 37,
+              "test_start": "2024-06-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_06/short",
+              "alpha": 0.25,
+              "best_iter": 268,
+              "threshold": -0.003471187505249706,
+              "n_features": 35,
+              "test_start": "2024-06-01 00:00:00",
+              "test_end": "2024-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-06-30 00:00:00",
+          "valid_start": "2023-07-01 00:00:00",
+          "valid_end": "2024-06-30 00:00:00",
+          "test_start": "2024-07-01 00:00:00",
+          "test_end": "2024-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_07/long",
+              "alpha": 1.0,
+              "best_iter": 587,
+              "threshold": -0.0011497365263183359,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_07/short",
+              "alpha": 0.75,
+              "best_iter": 293,
+              "threshold": -0.004055307268442955,
+              "n_features": 37,
+              "test_start": "2024-07-01 00:00:00",
+              "test_end": "2024-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-07-31 00:00:00",
+          "valid_start": "2023-08-01 00:00:00",
+          "valid_end": "2024-07-31 00:00:00",
+          "test_start": "2024-08-01 00:00:00",
+          "test_end": "2024-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_08/long",
+              "alpha": 0.25,
+              "best_iter": 287,
+              "threshold": 0.004369005552289898,
+              "n_features": 37,
+              "test_start": "2024-08-01 00:00:00",
+              "test_end": "2024-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_08/short",
+              "alpha": 0.75,
+              "best_iter": 300,
+              "threshold": -0.0036634508252683653,
+              "n_features": 35,
+              "test_start": "2024-08-01 00:00:00",
+              "test_end": "2024-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-08-31 00:00:00",
+          "valid_start": "2023-09-01 00:00:00",
+          "valid_end": "2024-08-31 00:00:00",
+          "test_start": "2024-09-01 00:00:00",
+          "test_end": "2024-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_09/long",
+              "alpha": 0.25,
+              "best_iter": 141,
+              "threshold": 0.0020330212890267065,
+              "n_features": 36,
+              "test_start": "2024-09-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_09/short",
+              "alpha": 0.5,
+              "best_iter": 517,
+              "threshold": -0.0034227209242504433,
+              "n_features": 35,
+              "test_start": "2024-09-01 00:00:00",
+              "test_end": "2024-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-09-30 00:00:00",
+          "valid_start": "2023-10-01 00:00:00",
+          "valid_end": "2024-09-30 00:00:00",
+          "test_start": "2024-10-01 00:00:00",
+          "test_end": "2024-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_10/long",
+              "alpha": 0.5,
+              "best_iter": 429,
+              "threshold": -0.00012876545729100018,
+              "n_features": 37,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_10/short",
+              "alpha": 0.25,
+              "best_iter": 223,
+              "threshold": -0.0007802855161063943,
+              "n_features": 35,
+              "test_start": "2024-10-01 00:00:00",
+              "test_end": "2024-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-10-31 00:00:00",
+          "valid_start": "2023-11-01 00:00:00",
+          "valid_end": "2024-10-31 00:00:00",
+          "test_start": "2024-11-01 00:00:00",
+          "test_end": "2024-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_11/long",
+              "alpha": 1.0,
+              "best_iter": 159,
+              "threshold": -0.0033495938192741152,
+              "n_features": 35,
+              "test_start": "2024-11-01 00:00:00",
+              "test_end": "2024-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_11/short",
+              "alpha": 0.25,
+              "best_iter": 50,
+              "threshold": -0.0016036756531171634,
+              "n_features": 35,
+              "test_start": "2024-11-01 00:00:00",
+              "test_end": "2024-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2024-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-11-30 00:00:00",
+          "valid_start": "2023-12-01 00:00:00",
+          "valid_end": "2024-11-30 00:00:00",
+          "test_start": "2024-12-01 00:00:00",
+          "test_end": "2024-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2024_12/long",
+              "alpha": 0.75,
+              "best_iter": 480,
+              "threshold": -0.001955634904978041,
+              "n_features": 36,
+              "test_start": "2024-12-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2024_12/short",
+              "alpha": 0.5,
+              "best_iter": 66,
+              "threshold": -0.002810566522890157,
+              "n_features": 36,
+              "test_start": "2024-12-01 00:00:00",
+              "test_end": "2024-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2023-12-31 00:00:00",
+          "valid_start": "2024-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2025-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_01/long",
+              "alpha": 0.75,
+              "best_iter": 451,
+              "threshold": -0.0028183746179850323,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_01/short",
+              "alpha": 0.5,
+              "best_iter": 242,
+              "threshold": -0.002117277523068479,
+              "n_features": 36,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2025-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-01-31 00:00:00",
+          "valid_start": "2024-02-01 00:00:00",
+          "valid_end": "2025-01-31 00:00:00",
+          "test_start": "2025-02-01 00:00:00",
+          "test_end": "2025-02-28 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_02/long",
+              "alpha": 0.5,
+              "best_iter": 475,
+              "threshold": -0.002362184075683628,
+              "n_features": 38,
+              "test_start": "2025-02-01 00:00:00",
+              "test_end": "2025-02-28 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_02/short",
+              "alpha": 0.25,
+              "best_iter": 935,
+              "threshold": -0.0028441523383729078,
+              "n_features": 35,
+              "test_start": "2025-02-01 00:00:00",
+              "test_end": "2025-02-28 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-02-29 00:00:00",
+          "valid_start": "2024-03-01 00:00:00",
+          "valid_end": "2025-02-28 00:00:00",
+          "test_start": "2025-03-01 00:00:00",
+          "test_end": "2025-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_03/long",
+              "alpha": 0.5,
+              "best_iter": 19,
+              "threshold": -0.001666820543103498,
+              "n_features": 37,
+              "test_start": "2025-03-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_03/short",
+              "alpha": 0.5,
+              "best_iter": 490,
+              "threshold": -0.003373394440851732,
+              "n_features": 35,
+              "test_start": "2025-03-01 00:00:00",
+              "test_end": "2025-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-03-31 00:00:00",
+          "valid_start": "2024-04-01 00:00:00",
+          "valid_end": "2025-03-31 00:00:00",
+          "test_start": "2025-04-01 00:00:00",
+          "test_end": "2025-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_04/long",
+              "alpha": 0.25,
+              "best_iter": 2,
+              "threshold": 0.0018228163376986521,
+              "n_features": 35,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_04/short",
+              "alpha": 0.5,
+              "best_iter": 85,
+              "threshold": -0.0036777365241546143,
+              "n_features": 35,
+              "test_start": "2025-04-01 00:00:00",
+              "test_end": "2025-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-04-30 00:00:00",
+          "valid_start": "2024-05-01 00:00:00",
+          "valid_end": "2025-04-30 00:00:00",
+          "test_start": "2025-05-01 00:00:00",
+          "test_end": "2025-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_05/long",
+              "alpha": 0.25,
+              "best_iter": 11,
+              "threshold": 0.0010546565464448474,
+              "n_features": 36,
+              "test_start": "2025-05-01 00:00:00",
+              "test_end": "2025-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_05/short",
+              "alpha": 0.25,
+              "best_iter": 295,
+              "threshold": -0.0032869757000914095,
+              "n_features": 35,
+              "test_start": "2025-05-01 00:00:00",
+              "test_end": "2025-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-05-31 00:00:00",
+          "valid_start": "2024-06-01 00:00:00",
+          "valid_end": "2025-05-31 00:00:00",
+          "test_start": "2025-06-01 00:00:00",
+          "test_end": "2025-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_06/long",
+              "alpha": 0.5,
+              "best_iter": 3,
+              "threshold": -0.0014842576934794816,
+              "n_features": 36,
+              "test_start": "2025-06-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_06/short",
+              "alpha": 0.25,
+              "best_iter": 191,
+              "threshold": -0.003672411302102498,
+              "n_features": 35,
+              "test_start": "2025-06-01 00:00:00",
+              "test_end": "2025-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-06-30 00:00:00",
+          "valid_start": "2024-07-01 00:00:00",
+          "valid_end": "2025-06-30 00:00:00",
+          "test_start": "2025-07-01 00:00:00",
+          "test_end": "2025-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_07/long",
+              "alpha": 0.75,
+              "best_iter": 27,
+              "threshold": -0.003029446286164124,
+              "n_features": 37,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_07/short",
+              "alpha": 1.0,
+              "best_iter": 20,
+              "threshold": -0.004906018771841039,
+              "n_features": 36,
+              "test_start": "2025-07-01 00:00:00",
+              "test_end": "2025-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-07-31 00:00:00",
+          "valid_start": "2024-08-01 00:00:00",
+          "valid_end": "2025-07-31 00:00:00",
+          "test_start": "2025-08-01 00:00:00",
+          "test_end": "2025-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_08/long",
+              "alpha": 0.5,
+              "best_iter": 33,
+              "threshold": -0.000815226985842773,
+              "n_features": 37,
+              "test_start": "2025-08-01 00:00:00",
+              "test_end": "2025-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_08/short",
+              "alpha": 0.25,
+              "best_iter": 322,
+              "threshold": -0.005035286874566665,
+              "n_features": 35,
+              "test_start": "2025-08-01 00:00:00",
+              "test_end": "2025-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-08-31 00:00:00",
+          "valid_start": "2024-09-01 00:00:00",
+          "valid_end": "2025-08-31 00:00:00",
+          "test_start": "2025-09-01 00:00:00",
+          "test_end": "2025-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_09/long",
+              "alpha": 0.5,
+              "best_iter": 14,
+              "threshold": -0.0009150517886719379,
+              "n_features": 36,
+              "test_start": "2025-09-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_09/short",
+              "alpha": 0.5,
+              "best_iter": 591,
+              "threshold": -0.005826258841311779,
+              "n_features": 36,
+              "test_start": "2025-09-01 00:00:00",
+              "test_end": "2025-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-09-30 00:00:00",
+          "valid_start": "2024-10-01 00:00:00",
+          "valid_end": "2025-09-30 00:00:00",
+          "test_start": "2025-10-01 00:00:00",
+          "test_end": "2025-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_10/long",
+              "alpha": 0.25,
+              "best_iter": 3,
+              "threshold": 0.0015551945708000598,
+              "n_features": 36,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_10/short",
+              "alpha": 0.5,
+              "best_iter": 79,
+              "threshold": -0.004023806144275147,
+              "n_features": 37,
+              "test_start": "2025-10-01 00:00:00",
+              "test_end": "2025-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-10-31 00:00:00",
+          "valid_start": "2024-11-01 00:00:00",
+          "valid_end": "2025-10-31 00:00:00",
+          "test_start": "2025-11-01 00:00:00",
+          "test_end": "2025-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_11/long",
+              "alpha": 1.0,
+              "best_iter": 119,
+              "threshold": -0.002041503647096117,
+              "n_features": 37,
+              "test_start": "2025-11-01 00:00:00",
+              "test_end": "2025-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_11/short",
+              "alpha": 0.5,
+              "best_iter": 377,
+              "threshold": -0.005668480200628855,
+              "n_features": 37,
+              "test_start": "2025-11-01 00:00:00",
+              "test_end": "2025-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2025-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-11-30 00:00:00",
+          "valid_start": "2024-12-01 00:00:00",
+          "valid_end": "2025-11-30 00:00:00",
+          "test_start": "2025-12-01 00:00:00",
+          "test_end": "2025-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2025_12/long",
+              "alpha": 0.25,
+              "best_iter": 2,
+              "threshold": 0.0018851013170129226,
+              "n_features": 36,
+              "test_start": "2025-12-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2025_12/short",
+              "alpha": 0.25,
+              "best_iter": 371,
+              "threshold": -0.007011197478492093,
+              "n_features": 36,
+              "test_start": "2025-12-01 00:00:00",
+              "test_end": "2025-12-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-01",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-01-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_01/long",
+              "alpha": 0.25,
+              "best_iter": 1,
+              "threshold": 0.0017371783808103434,
+              "n_features": 36,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-01-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_01/short",
+              "alpha": 0.25,
+              "best_iter": 60,
+              "threshold": -0.004010379712003791,
+              "n_features": 35,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-01-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-02",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-01-31 00:00:00",
+          "valid_start": "2025-02-01 00:00:00",
+          "valid_end": "2026-01-31 00:00:00",
+          "test_start": "2026-02-01 00:00:00",
+          "test_end": "2026-02-28 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_02/long",
+              "alpha": 0.5,
+              "best_iter": 1,
+              "threshold": -0.0014037868328256081,
+              "n_features": 37,
+              "test_start": "2026-02-01 00:00:00",
+              "test_end": "2026-02-28 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_02/short",
+              "alpha": 0.25,
+              "best_iter": 54,
+              "threshold": -0.003917662308091877,
+              "n_features": 35,
+              "test_start": "2026-02-01 00:00:00",
+              "test_end": "2026-02-28 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-03",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-02-28 00:00:00",
+          "valid_start": "2025-03-01 00:00:00",
+          "valid_end": "2026-02-28 00:00:00",
+          "test_start": "2026-03-01 00:00:00",
+          "test_end": "2026-03-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_03/long",
+              "alpha": 1.0,
+              "best_iter": 28,
+              "threshold": -0.003482145589734466,
+              "n_features": 35,
+              "test_start": "2026-03-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_03/short",
+              "alpha": 0.25,
+              "best_iter": 79,
+              "threshold": -0.003881145541127998,
+              "n_features": 37,
+              "test_start": "2026-03-01 00:00:00",
+              "test_end": "2026-03-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-04",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-03-31 00:00:00",
+          "valid_start": "2025-04-01 00:00:00",
+          "valid_end": "2026-03-31 00:00:00",
+          "test_start": "2026-04-01 00:00:00",
+          "test_end": "2026-04-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_04/long",
+              "alpha": 0.75,
+              "best_iter": 16,
+              "threshold": -0.003213441764504123,
+              "n_features": 37,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-04-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_04/short",
+              "alpha": 0.5,
+              "best_iter": 234,
+              "threshold": -0.005700627098812194,
+              "n_features": 35,
+              "test_start": "2026-04-01 00:00:00",
+              "test_end": "2026-04-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-05",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-04-30 00:00:00",
+          "valid_start": "2025-05-01 00:00:00",
+          "valid_end": "2026-04-30 00:00:00",
+          "test_start": "2026-05-01 00:00:00",
+          "test_end": "2026-05-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_05/long",
+              "alpha": 0.75,
+              "best_iter": 12,
+              "threshold": -0.0027069923436147053,
+              "n_features": 37,
+              "test_start": "2026-05-01 00:00:00",
+              "test_end": "2026-05-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_05/short",
+              "alpha": 0.5,
+              "best_iter": 271,
+              "threshold": -0.00672150443548362,
+              "n_features": 36,
+              "test_start": "2026-05-01 00:00:00",
+              "test_end": "2026-05-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-06",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-05-31 00:00:00",
+          "valid_start": "2025-06-01 00:00:00",
+          "valid_end": "2026-05-31 00:00:00",
+          "test_start": "2026-06-01 00:00:00",
+          "test_end": "2026-06-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_06/long",
+              "alpha": 0.5,
+              "best_iter": 2,
+              "threshold": -0.0015077444279571442,
+              "n_features": 37,
+              "test_start": "2026-06-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_06/short",
+              "alpha": 0.75,
+              "best_iter": 180,
+              "threshold": -0.005251384399955041,
+              "n_features": 36,
+              "test_start": "2026-06-01 00:00:00",
+              "test_end": "2026-06-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-07",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-06-30 00:00:00",
+          "valid_start": "2025-07-01 00:00:00",
+          "valid_end": "2026-06-30 00:00:00",
+          "test_start": "2026-07-01 00:00:00",
+          "test_end": "2026-07-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_07/long",
+              "alpha": 0.5,
+              "best_iter": 1,
+              "threshold": -0.0015988859455553196,
+              "n_features": 38,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-07-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_07/short",
+              "alpha": 0.25,
+              "best_iter": 406,
+              "threshold": -0.006661749796927019,
+              "n_features": 37,
+              "test_start": "2026-07-01 00:00:00",
+              "test_end": "2026-07-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-08",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-07-31 00:00:00",
+          "valid_start": "2025-08-01 00:00:00",
+          "valid_end": "2026-07-31 00:00:00",
+          "test_start": "2026-08-01 00:00:00",
+          "test_end": "2026-08-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_08/long",
+              "alpha": 0.5,
+              "best_iter": 4,
+              "threshold": -0.0014976223139931356,
+              "n_features": 37,
+              "test_start": "2026-08-01 00:00:00",
+              "test_end": "2026-08-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_08/short",
+              "alpha": 0.25,
+              "best_iter": 349,
+              "threshold": -0.00533871253052595,
+              "n_features": 37,
+              "test_start": "2026-08-01 00:00:00",
+              "test_end": "2026-08-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-09",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-08-31 00:00:00",
+          "valid_start": "2025-09-01 00:00:00",
+          "valid_end": "2026-08-31 00:00:00",
+          "test_start": "2026-09-01 00:00:00",
+          "test_end": "2026-09-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_09/long",
+              "alpha": 0.5,
+              "best_iter": 1000,
+              "threshold": 0.0018226132935100642,
+              "n_features": 37,
+              "test_start": "2026-09-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_09/short",
+              "alpha": 0.5,
+              "best_iter": 198,
+              "threshold": -0.004638709551574093,
+              "n_features": 37,
+              "test_start": "2026-09-01 00:00:00",
+              "test_end": "2026-09-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-10",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-09-30 00:00:00",
+          "valid_start": "2025-10-01 00:00:00",
+          "valid_end": "2026-09-30 00:00:00",
+          "test_start": "2026-10-01 00:00:00",
+          "test_end": "2026-10-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_10/long",
+              "alpha": 0.25,
+              "best_iter": 602,
+              "threshold": 0.005709352838525595,
+              "n_features": 37,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-10-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_10/short",
+              "alpha": 0.75,
+              "best_iter": 257,
+              "threshold": -0.005584894721073675,
+              "n_features": 36,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-10-31 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-11",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-10-31 00:00:00",
+          "valid_start": "2025-11-01 00:00:00",
+          "valid_end": "2026-10-31 00:00:00",
+          "test_start": "2026-11-01 00:00:00",
+          "test_end": "2026-11-30 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_11/long",
+              "alpha": 0.25,
+              "best_iter": 622,
+              "threshold": 0.0043251115118617504,
+              "n_features": 37,
+              "test_start": "2026-11-01 00:00:00",
+              "test_end": "2026-11-30 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_11/short",
+              "alpha": 1.0,
+              "best_iter": 485,
+              "threshold": -0.005509939265642613,
+              "n_features": 37,
+              "test_start": "2026-11-01 00:00:00",
+              "test_end": "2026-11-30 00:00:00"
+            }
+          }
+        },
+        {
+          "fold": "2026-12",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2025-11-30 00:00:00",
+          "valid_start": "2025-12-01 00:00:00",
+          "valid_end": "2026-11-30 00:00:00",
+          "test_start": "2026-12-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_12/long",
+              "alpha": 0.75,
+              "best_iter": 717,
+              "threshold": -0.0007164763308755508,
+              "n_features": 37,
+              "test_start": "2026-12-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_12/short",
+              "alpha": 0.25,
+              "best_iter": 104,
+              "threshold": -0.0046814123020308155,
+              "n_features": 37,
+              "test_start": "2026-12-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "fixed": {
+      "folds": [
+        {
+          "fold": "fixed",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2022-12-31 00:00:00",
+          "valid_start": "2023-01-01 00:00:00",
+          "valid_end": "2024-12-31 00:00:00",
+          "test_start": "2025-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/fixed/fixed/long",
+              "alpha": 0.25,
+              "best_iter": 148,
+              "threshold": 0.0020593900561212395,
+              "n_features": 38,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/fixed/fixed/short",
+              "alpha": 1.0,
+              "best_iter": 50,
+              "threshold": -0.004619597754126114,
+              "n_features": 37,
+              "test_start": "2025-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

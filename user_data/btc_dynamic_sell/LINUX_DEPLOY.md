@@ -1,0 +1,149 @@
+# BtcDynamicSell Linux 服务器部署步骤（/opt/git/freqtrade）
+
+目标服务器：`VM-0-13-ubuntu`（Ubuntu，x86_64），部署目录 `/opt/git/freqtrade`。
+
+## 0. 前置条件
+
+- 系统已安装 `git`、`python3.12+`（或 3.13）、`python3-venv`、`build-essential`：
+  ```bash
+  sudo apt-get update
+  sudo apt-get install -y git python3 python3-venv python3-pip build-essential
+  python3 --version   # 需 >= 3.12
+  ```
+- 服务器需要能访问 Binance API 与 alternative.me：
+  - 如果服务器自身有代理（如 Clash 127.0.0.1:7890），保持配置默认即可；
+  - 如果代理地址不同，启动时用 `BTC_PROXY=http://代理IP:端口` 覆盖；
+  - 如果服务器可直连，用 `BTC_PROXY=none` 覆盖（同时把配置里的代理字段清空/使用覆盖）。
+- 需要交易权限的 Binance 合约 API key / secret（与 `user_data/btc_0603/config_live.json` 中同一套即可）。
+
+## 1. 获取代码
+
+```bash
+sudo mkdir -p /opt/git
+sudo chown -R "$USER":"$USER" /opt/git
+cd /opt/git
+# 首次部署
+git clone -b develop https://github.com/cpaqyx/freqtrade.git freqtrade
+# 或已有仓库时更新
+# cd /opt/git/freqtrade && git pull origin develop
+cd /opt/git/freqtrade
+```
+
+> 如果是私有仓库/需要 token，请使用你自己的 GitHub 凭据或 SSH 方式克隆。
+
+## 2. 安装依赖
+
+```bash
+cd /opt/git/freqtrade
+bash user_data/btc_dynamic_sell/install_linux.sh
+# 或手动：
+# python3 -m venv .venv
+# .venv/bin/pip install --upgrade pip wheel setuptools
+# .venv/bin/pip install -r requirements.txt
+# .venv/bin/pip install -e .
+# .venv/bin/python -m freqtrade install-ui
+```
+
+## 3. 准备实盘配置
+
+仓库中 `user_data/config_btc_dynamic_1d_live.json` 不入库（含 API 密钥）。二选一：
+
+**方式 A（推荐，从本机 scp）**
+```powershell
+# 在本地 Windows 执行（将 ubuntu 换成服务器登录用户，IP 换成服务器地址）
+scp E:\git\freqtrade\user_data\config_btc_dynamic_1d_live.json ubuntu@<服务器IP>:/opt/git/freqtrade/user_data/config_btc_dynamic_1d_live.json
+```
+
+**方式 B（服务器上手写/复制模板）**
+```bash
+cd /opt/git/freqtrade
+cp user_data/config_btc_dynamic_1d_live.example.json user_data/config_btc_dynamic_1d_live.json
+chmod 600 user_data/config_btc_dynamic_1d_live.json
+nano user_data/config_btc_dynamic_1d_live.json
+# 修改以下字段：
+#   "dry_run": false
+#   "exchange.key": "<API_KEY>"
+#   "exchange.secret": "<API_SECRET>"
+#   "btc_update_proxy" / "ccxt_config.httpsProxy" / "ccxt_async_config.httpsProxy" / "http_proxy" / "https_proxy": 服务器实际代理
+#   如需外部访问 API：api_server.listen_ip_address 改为 0.0.0.0（注意安全组/鉴权）
+```
+
+> 模型、策略、脚本、`user_data/data_btc_live` 之外的辅助数据都会在首次启动时自动拉取/生成：
+> 策略启动时会同步刷新资金费率/恐慌贪婪等辅助数据；若服务器首次没有 `user_data/data_btc_live/*.csv`，
+> 启动脚本会全量拉取（资金费率约 8000 行，几秒完成）。
+
+确认模型/策略文件已随 git 仓库到位：
+```bash
+ls user_data/models/btc_dynamic_sell_btc/registry.json
+ls user_data/models/btc_dynamic_sell_btc/schemes/annual/2026/long/model.txt
+ls user_data/strategies/BtcDynamicSell.py
+```
+
+## 4. 先 dry-run 验证（不下真实订单）
+
+```bash
+cd /opt/git/freqtrade
+# 如服务器需要代理覆盖（示例）：
+# BTC_PROXY=http://127.0.0.1:7890 bash user_data/btc_dynamic_sell/start_dryrun.sh
+# 如直连：
+# BTC_PROXY=none bash user_data/btc_dynamic_sell/start_dryrun.sh
+bash user_data/btc_dynamic_sell/start_dryrun.sh
+```
+
+观察日志：应看到模型加载、`BTC 辅助数据已更新`、`freqtrade` 启动、API 监听 8086；
+`curl -u admin:admin123 http://127.0.0.1:8086/api/v1/ping` 返回 `{"status":"pong"}`。
+按 `Ctrl+C` 结束 dry-run。
+
+## 5. 启动实盘
+
+前台试运行：
+```bash
+cd /opt/git/freqtrade
+bash user_data/btc_dynamic_sell/start_live.sh
+```
+
+确认正常后，建议用 systemd 托管（开机自启/异常重启）：
+```bash
+cd /opt/git/freqtrade
+sudo cp user_data/btc_dynamic_sell/systemd/freqtrade-btc-dynamic.service /etc/systemd/system/
+sudo cp user_data/btc_dynamic_sell/systemd/freqtrade-btc-data.service /etc/systemd/system/
+sudo cp user_data/btc_dynamic_sell/systemd/freqtrade-btc-data.timer /etc/systemd/system/
+# 若运行用户不是 ubuntu，请修改 service 中 User=/Group=
+sudo systemctl daemon-reload
+sudo systemctl enable --now freqtrade-btc-dynamic.service
+sudo systemctl enable --now freqtrade-btc-data.timer
+
+# 查看状态/日志
+systemctl status freqtrade-btc-dynamic.service
+tail -f logs/live_stdout.log logs/live_stderr.log logs/btc_live_data.log
+```
+
+### 监控站点（9002）
+
+如需服务器也启动 9002 监控/回测 WebServer（会自动列出 `user_data/strategies` 下的 `BtcDynamicSell`）：
+```bash
+cd /opt/git/freqtrade
+bash user_data/btc_dynamic_sell/start_webserver.sh
+# 访问 http://<服务器IP或转发>:9002 ；注意 webserver_config.json 的监听地址为 127.0.0.1
+```
+
+## 6. 数据更新机制/时间点
+
+- **实盘进程内置自动刷新线程**（`btc_auto_update=true`，默认开启）：
+  - 启动时同步刷新一次资金费率、恐慌贪婪指数；
+  - 运行期间每 `btc_update_interval_sec`（默认 900 秒 = 15 分钟）增量刷新一次；
+  - 每天 **UTC 00:01 之后**额外执行一次天维度刷新（对应北京时间 08:01 之后）：新一个交易日的恐慌贪婪指数、资金费率补齐；
+  - 策略读取 CSV 时会把文件 mtime 纳入特征缓存键，CSV 更新后下一轮循环自动重算信号/特征。
+- **独立守护脚本**（可选）：`scripts/btc_dynamic_sell/live_data_daemon.py`，逻辑同上。
+- **每日 UTC 00:10 定时更新行情/辅助数据**（可选，systemd timer `freqtrade-btc-data.timer`）：
+  - 执行 `user_data/btc_dynamic_sell/update_live_data.sh`，更新资金费率/恐慌贪婪与本地永续 1d/1h/mark/funding 文件（回测用）；
+  - 实盘交易本身由 freqtrade 实时从币安拉取 K 线/标记价/资金费，不依赖本地 K 线文件。
+- 更新状态落盘：`user_data/data_btc_live/update_status.json`（最近更新时间、各数据最后日期、错误）。
+
+## 7. 常见问题
+
+- **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/btc_live_data.log`、`user_data/data_btc_live/update_status.json`。
+- **API key 权限/IP 白名单**：需开启合约交易权限，且服务器出口 IP 在 Binance API 白名单内。
+- **资金不足/最小下单量**：`tradable_balance_ratio=0.99` 预留手续费；初始资金需满足 Binance BTCUSDT 永续最小名义金额。
+- **`--dry-run` 与实盘数据库分离**：dry-run 默认使用 `tradesv3_btc_dynamic_dryrun.sqlite`，实盘使用 `tradesv3_btc_dynamic_live.sqlite`。
+- **模型更新**：当前 `registry.live` 为 annual 2026 折；跨年后需用 qlib 重训并导出新折模型后更新 `user_data/models/btc_dynamic_sell_btc/`。

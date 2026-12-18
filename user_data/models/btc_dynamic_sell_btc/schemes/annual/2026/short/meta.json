@@ -1,0 +1,26 @@
+{
+  "scheme": "annual",
+  "fold": "2026",
+  "side": "short",
+  "alpha": 0.25,
+  "best_iter": 60,
+  "ref_best_iter": 60,
+  "threshold": -0.004010379712003791,
+  "ref_threshold": -0.0040103797120037,
+  "n_features": 35,
+  "n_train": 2685,
+  "n_valid": 365,
+  "valid_rank_ic": 0.14582054844038947,
+  "train_start": "2017-08-17 00:00:00",
+  "train_end": "2024-12-31 00:00:00",
+  "valid_start": "2025-01-01 00:00:00",
+  "valid_end": "2025-12-31 00:00:00",
+  "test_start": "2026-01-01 00:00:00",
+  "test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "d35beffefd357b3fe6744d042c9ce143bf7e96cb4e28d589d7ffdbe9549f7dac"
+  }
+}

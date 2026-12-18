@@ -1,0 +1,26 @@
+[Unit]
+Description=Freqtrade BtcDynamicSell Live Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 按实际运行用户修改（如 ubuntu / root）
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/git/freqtrade
+Environment=PYTHONUNBUFFERED=1
+# 可选：代理覆盖（不设置则使用配置文件中的代理）
+# Environment=BTC_PROXY=http://127.0.0.1:7890
+# Environment=BTC_API_PORT=8086
+# Environment=BTC_LISTEN_IP=127.0.0.1
+ExecStart=/opt/git/freqtrade/user_data/btc_dynamic_sell/start_live.sh
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+KillSignal=SIGINT
+StandardOutput=append:/opt/git/freqtrade/logs/live_stdout.log
+StandardError=append:/opt/git/freqtrade/logs/live_stderr.log
+
+[Install]
+WantedBy=multi-user.target

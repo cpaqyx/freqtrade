@@ -23,7 +23,7 @@ set "FREQTRADE__ui__backtest_results_dir=user_data/backtest_results"
 echo ========================================
 echo 启动 WebServer
 echo 配置: %CFG%
-echo 地址: http://127.0.0.1:8080
+echo 地址: http://127.0.0.1:9002
 echo ========================================
 echo.
 

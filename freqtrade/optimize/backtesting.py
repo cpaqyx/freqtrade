@@ -1784,7 +1784,11 @@ class Backtesting:
             is_last_row,
             trade_dir,
         ) in self.time_pair_generator(start_date, end_date, list(data.keys()), data):
-            if not self._can_short or trade_dir is None:
+            if (
+                not self._can_short
+                or trade_dir is None
+                or not getattr(self.strategy, "allow_same_candle_reverse", True)
+            ):
                 # No need to reverse position if shorting is disabled or there's no new signal
                 self.backtest_loop(row, pair, current_time, trade_dir, not is_last_row)
             else:
