@@ -22,6 +22,8 @@ T 日收盘出信号、T+1 开盘入场；1x 单边单仓；动态止损（MA6 �
 | `user_data/other_dynamic_sell/alerting.py` | 飞书 + 邮箱告警与连通性/鉴权/交易错误监控（`ds_alert` 配置段） |
 | `user_data/other_dynamic_sell/live_data.py` | 按 symbol 的资金费率/恐慌贪婪增量刷新（到期才请求、文件锁、原子替换） |
 | `user_data/other_dynamic_sell/_linux_common.sh` | Linux 启动公共逻辑（`DS_COIN` 切换币种，对应 `config_other_dynamic_1d_<coin>_live.json`） |
+| `user_data/other_dynamic_sell/*.bat` | Windows 本机启动：`start_live.bat` / `start_dryrun.bat` / `update_live_data.bat` / `menu.bat` / `_run_coin.bat`（启动时选币种，只启动所选币种）；根目录 `start_other_dynamic_sell.bat` 为快捷入口 |
+| `user_data/other_dynamic_sell/services.sh` | Linux 按币种启停 systemd（`start eth` 只启动 eth，支持 `stop`/`restart`/`status`/`all`） |
 | `user_data/other_dynamic_sell/start_live.sh` / `start_dryrun.sh` / `start_webserver.sh` / `update_live_data.sh` / `install_linux.sh` | Linux 启动、dry-run、WebServer、数据更新、环境安装 |
 | `user_data/other_dynamic_sell/systemd/` | `freqtrade-other-dynamic@.service`（`@eth`/`@sol`/`@bnb`）、`freqtrade-other-dynamic-data@.service` + `.timer`（每日 00:10 UTC） |
 | `user_data/other_dynamic_sell/README.md` | 本文件 |
@@ -34,6 +36,7 @@ T 日收盘出信号、T+1 开盘入场；1x 单边单仓；动态止损（MA6 �
 | `scripts/other_dynamic_sell/update_live_data.py` | 更新辅助数据 + `download-data`（1d/1h futures/mark + 1h funding） |
 | `scripts/other_dynamic_sell/live_data_daemon.py` | 辅助数据守护（`--once` 或常驻） |
 | `scripts/other_dynamic_sell/prepare_runtime_config.py` | 生成运行时配置（权限 600，可覆盖代理/端口/监听地址/DB） |
+| `scripts/other_dynamic_sell/launcher.py` | Windows `.bat` 调用的本机启动器：自动发现币种配置、交互菜单/命令行选择、端口占用跳过、单币种当前窗口/多币种独立窗口 |
 
 **不入 Git（本地/部署自行准备）**：
 - `user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json`（含交易所密钥/邮箱授权码/飞书 webhook/API 口令，`.gitignore` 的 `user_data/*` 忽略；部署时 `scp` 复制并 `chmod 600`）；
@@ -98,6 +101,36 @@ sudo systemctl enable --now freqtrade-other-dynamic-data@eth.timer
 ```
 
 详见 `user_data/other_dynamic_sell/LINUX_DEPLOY.md`。
+
+### 3.1 Windows 本机启动（.bat，按需选择币种）
+
+本机（仓库根目录 `E://git//freqtrade`）可用 `.bat` 启动，每次启动都可选择币种，**未选择的币种不会启动**：
+
+| 文件 | 用途 |
+|---|---|
+| `start_other_dynamic_sell.bat`（根目录） | 快捷入口：先选操作（实盘 / 模拟盘 / 更新数据），再选币种 |
+| `user_data/other_dynamic_sell/start_live.bat` | 直接进入实盘币种选择；也可 `start_live.bat eth` 免菜单只启动 ETH |
+| `user_data/other_dynamic_sell/start_dryrun.bat` | 模拟盘：`--dry-run` + 独立数据库 `tradesv3_other_dynamic_<coin>_dryrun.sqlite`（状态 `live_state_dryrun.json`），不影响实盘 DB/状态 |
+| `user_data/other_dynamic_sell/update_live_data.bat` | 更新所选币种的资金费/恐慌贪婪/币安永续行情（加 `--full` 全量重拉资金费） |
+| `user_data/other_dynamic_sell/menu.bat` | 同根目录菜单入口 |
+
+币种菜单（自动发现 `user_data/config_other_dynamic_1d_*_live.json`，示例为三币；新增币种会自动列在“全部”之前、序号顺延）：
+
+```text
+  1) ETH  端口 8087    模型 quarter_v6/2026-Q4
+  2) SOL  端口 8088    模型 quarter_v6/2026-Q4
+  3) BNB  端口 8089    模型 month/2026-12
+  4) 全部（ETH, SOL, BNB）
+  0) 退出（不启动任何币种）
+输入编号或币种（可多选，如 1 3 或 eth,sol；回车退出）:
+```
+
+- **只启动 ETH**：菜单输入 `1`（或命令行 `start_live.bat eth`）；直接回车 / 选 `0` 不启动任何币种。
+- **多币种**：输入 `1 3` / `eth,bnb` / `all`（或菜单里最后一个“全部”序号）；每个币种在独立窗口运行（单币种在当前窗口运行），各自独立配置/DB/端口。
+- **防重复**：启动前检查配置中的 API 端口，已被占用（该币种已有实盘或模拟盘实例在运行）则跳过并提示，不会重复下单；所选币种全部被占用时返回码 `1`。
+- **新增币种**：准备好 `config_other_dynamic_1d_<coin>_live.json` 与 `models/other_dynamic_sell_<coin>/registry.json` 后会自动出现在菜单中，无需修改脚本。
+- 实盘窗口 `Ctrl+C` 停止；`start_live.bat` 等要求仓库根目录已有 `.venv`（与 BTC 本机环境相同）。
+- Linux 服务器按币种启停：`sudo bash user_data/other_dynamic_sell/services.sh start eth` 只启动 eth（`stop`/`restart`/`status`，支持多币种与 `all`）；`systemctl` 也不会自动启动未 enable 的其他币种。
 
 ---
 
@@ -175,7 +208,7 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
   - API 端口：`eth` 8087、`sol` 8088、`bnb` 8089，均监听 `0.0.0.0`，登录账号见配置 `api_server.username/password`（独立强口令）。
   - 三个策略共用同一 Binance API key/邮箱/飞书（`bot_name` 分别 `other_dynamic_sell_<coin>_live`，告警标题带币种区分）；同账户多币种同时实盘的保证金/持仓会共享账户权益，上线前请按资金规模评估。
 - 代理：配置内置 `http://127.0.0.1:7890`；Linux 启动可用 `DS_PROXY=http://ip:port` 或 `DS_PROXY=none` 覆盖（写入运行时配置，不改仓库文件）。
-- 单实例锁：`start_live.sh` 使用 `flock logs/other_dynamic_${COIN}_live.lock`，防止同一币种重复启动共享 DB。
+- 单实例锁：`start_live.sh` 使用 `flock logs/other_dynamic_${COIN}_live.lock`，防止同一币种重复启动共享 DB；Windows `.bat` 通过 `launcher.py` 检查 API 端口占用并跳过已运行的币种。
 - 辅助数据：默认 `user_data/data_other_live/<coin>/funding_rate_<SYMBOL>.csv`、`fear_greed_index.csv`；
   `start_live.sh` 启动前执行一次 `live_data_daemon.py --once`；策略进程内每 900s 检查，资金费到期（最后记录+8h+10min）、恐慌贪婪到期（次日 00:10 UTC）才请求；
   缺 CSV 或 `--full` 时全量重拉（资金费从 2019-09-01 起）。

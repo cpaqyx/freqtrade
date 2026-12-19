@@ -109,6 +109,22 @@ DS_COIN=eth bash user_data/other_dynamic_sell/start_live.sh
 
 systemd 托管（模板在 `user_data/other_dynamic_sell/systemd/`，默认 `User=ubuntu Group=ubuntu`，按实际用户修改）：
 
+按币种启停（**只操作明确选择的币种，不会自动启动其他币种**；币种自动发现 `user_data/config_other_dynamic_1d_*_live.json`）：
+
+```bash
+cd /opt/git/freqtrade
+sudo bash user_data/other_dynamic_sell/services.sh start eth          # 只启动 ETH（端口 8087 + 数据定时器）
+sudo bash user_data/other_dynamic_sell/services.sh start eth bnb      # 只启动 ETH 和 BNB；all=全部已发现币种
+bash user_data/other_dynamic_sell/services.sh status                  # 查看所有币种 service / data timer 状态
+sudo bash user_data/other_dynamic_sell/services.sh stop  sol          # 停止 SOL 并取消开机自启
+sudo bash user_data/other_dynamic_sell/services.sh restart eth
+```
+
+> 首次使用需先安装 systemd 单元文件（见下方 `cp` + `daemon-reload`）；`services.sh start` 等价于
+> `systemctl enable --now freqtrade-other-dynamic@<coin>.service` 与 `freqtrade-other-dynamic-data@<coin>.timer`。
+> 未选择的币种保持原状（若原本未启用则不会启动）。仅想运行前台单币种调试仍可用 `DS_COIN=eth bash user_data/other_dynamic_sell/start_live.sh`。
+
+
 ```bash
 cd /opt/git/freqtrade
 sudo cp user_data/other_dynamic_sell/systemd/freqtrade-other-dynamic@.service /etc/systemd/system/
