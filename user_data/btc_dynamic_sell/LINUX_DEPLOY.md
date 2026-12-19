@@ -61,8 +61,8 @@ bash user_data/btc_dynamic_sell/install_linux.sh
    - 若服务器可直连 Binance：设 `BTC_PROXY=none`（systemd 里 `Environment=BTC_PROXY=none`）；
    - 9002 监控页读取 `user_data/webserver_config.json`，其 `httpsProxy`/`wsProxy` 不走 `BTC_PROXY` 覆盖，需单独修改。
 2. **Binance API key 的 IP 白名单**：必须包含服务器（或代理）出口 IP，否则策略会告警 `auth_error` 并无法下单。
-3. **API 外部访问（可选）**：默认监听 `127.0.0.1:8086`，建议保持并用 SSH 隧道；需要暴露时用 `BTC_LISTEN_IP=0.0.0.0` 或改配置（同时修改强口令）。
-4. **安全提醒**：仓库为 public，这份配置含 API key、邮箱授权码、飞书 webhook；请把 API key 的 IP 白名单限制到服务器出口 IP，必要时轮换。
+3. **API 公网访问**：配置默认监听 `0.0.0.0:8086`（`api_server.listen_ip_address=0.0.0.0`），腾讯云安全组需放行入站 TCP `8086`（如只允许自己的 IP 更安全）；如只需本机访问，启动时设 `BTC_LISTEN_IP=127.0.0.1`。公网访问地址 `http://<服务器公网IP>:8086/`，登录账号见配置 `api_server.username/password`（已改为强口令，不要使用 admin/admin123）。
+4. **安全提醒**：仓库为 public，配置含 API key、邮箱授权码、飞书 webhook 与 API 登录口令；请把 API key 的 IP 白名单限制到服务器出口 IP，安全组尽量限制来源 IP，必要时轮换。
 
 > 告警与监测：策略内置 `alerting.py`，每 300s 公有 ping、每 900s 私有 `fetch_balance`；
 > 连续 4 小时无法连通、API 鉴权/IP 白名单报错、余额/交易接口错误、辅助数据更新失败时，
@@ -101,7 +101,8 @@ bash user_data/btc_dynamic_sell/start_dryrun.sh
 
 观察日志：应看到模型加载、`[DATA]` 数据就绪报告、`[SIGNAL]` 信号检查、`[ACCOUNT]` 账户与持仓、
 `[ALERT] 通道初始化/连通性监控正常/私有接口探测正常`、`freqtrade` 启动、API 监听 8086；
-`curl -u admin:admin123 http://127.0.0.1:8086/api/v1/ping` 返回 `{"status":"pong"}`。
+`curl -u admin:<配置中的password> http://127.0.0.1:8086/api/v1/ping` 返回 `{"status":"pong"}`；
+公网访问验证：`curl -u admin:<配置中的password> http://<服务器公网IP>:8086/api/v1/ping`。
 按 `Ctrl+C` 结束 dry-run。
 
 ## 5. 启动实盘

@@ -6,7 +6,7 @@
 #   BTC_CONFIG      配置文件（默认 user_data/config_btc_dynamic_1d_live.json）
 #   BTC_PROXY       覆盖代理，如 http://127.0.0.1:7890；设为 none 表示直连
 #   BTC_API_PORT    覆盖 API 监听端口（默认 8086）
-#   BTC_LISTEN_IP   覆盖 API 监听地址（默认 127.0.0.1；需要外部访问可设 0.0.0.0）
+#   BTC_LISTEN_IP   覆盖 API 监听地址（配置默认 0.0.0.0 公网可访问；仅本机可设 127.0.0.1）
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_linux_common.sh"
 
 _check_common
