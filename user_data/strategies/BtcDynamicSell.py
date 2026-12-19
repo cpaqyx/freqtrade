@@ -159,6 +159,7 @@ class BtcDynamicSell(IStrategy):
         self._model_expired = False
         self._model_msg = ""
         self._model_check_day = None
+        self._model_check_ts = 0.0
         self._aux_fresh_ok = True
         self._aux_fresh_msgs: list[str] = []
         self._aux_check_ts = 0.0
@@ -353,8 +354,13 @@ class BtcDynamicSell(IStrategy):
             return True
         day = now_utc.date()
         if self._model_check_day == day:
-            return self._model_valid
+            if self._model_valid:
+                return True
+            # 校验失败后每 10 分钟尝试恢复（如替换模型文件），成功则解除告警
+            if time.time() - self._model_check_ts < 600:
+                return False
         self._model_check_day = day
+        self._model_check_ts = time.time()
         expired = False
         load_failed = False
         msg = ""
@@ -419,10 +425,11 @@ class BtcDynamicSell(IStrategy):
                     "model_expired", "模型已更新为有效期内版本",
                     "registry.live 当前模型在有效期内且校验通过。",
                 )
-                self._alert.resolve(
-                    "model_invalid", "模型完整性校验已恢复",
-                    "registry.live 当前模型已通过加载/完整性校验。",
-                )
+        if self._alert is not None:
+            self._alert.resolve(
+                "model_invalid", "模型完整性校验已恢复",
+                "registry.live 当前模型已通过加载/完整性校验。",
+            )
         return self._model_valid
 
     def _check_aux_fresh(self, now_utc: datetime) -> tuple[bool, list[str]]:
@@ -500,6 +507,8 @@ class BtcDynamicSell(IStrategy):
         dates = pd.to_datetime(df["date"], utc=True).dt.tz_convert(None)
 
         if self._model_mode == "live":
+            if not self._model_valid:
+                return out
             fe = self._store.live_entry
             for sd in ("long", "short"):
                 m = self._store.get_side_model(fe["sides"][sd]["dir"], sd)
@@ -533,9 +542,13 @@ class BtcDynamicSell(IStrategy):
             self._ensure_live_updater()
             self._ensure_alerting()
         df = dataframe.copy()
+        now_utc = datetime.now(timezone.utc)
+        if live:
+            # 先校验模型；失败时告警/禁止新入场，但不抛出异常（避免中断持仓止损）
+            self._validate_live_model(now_utc)
         cache_key = (
             pair, len(df), str(df["date"].iloc[0]), str(df["date"].iloc[-1]),
-            self._model_mode, self._scheme,
+            self._model_mode, self._scheme, bool(self._model_valid),
             self._ohlcv_sig(df), self._model_sig(),
             str(self._funding_csv), self._file_sig(self._funding_csv),
             str(self._fear_greed_csv), self._file_sig(self._fear_greed_csv),
@@ -548,7 +561,12 @@ class BtcDynamicSell(IStrategy):
             ohlcv.index = dates_utc.dt.tz_convert(None)
             features = compute_all_features(ohlcv, self._funding_csv, self._fear_greed_csv)
             features.index = df.index
-            scores = self._compute_scores(df, features)
+            if live and not self._model_valid:
+                scores = pd.DataFrame(index=df.index)
+                for c in ("score_long", "score_short", "threshold_long", "threshold_short"):
+                    scores[c] = np.nan
+            else:
+                scores = self._compute_scores(df, features)
             cached = {
                 "features": features,
                 "scores": scores,
@@ -604,8 +622,6 @@ class BtcDynamicSell(IStrategy):
         # T+1 当日即按该信号入场（与回测内部 shift(1) 语义一致），因此这里不能额外再移位。
 
         if live:
-            now_utc = datetime.now(timezone.utc)
-            self._validate_live_model(now_utc)
             self._check_live_data_quality(
                 now_utc, df, cached.get("model_feat_names") or []
             )

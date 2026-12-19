@@ -21,6 +21,6 @@
   "feature_list_file": "feature_list.json",
   "scaler_file": "scaler.json",
   "sha256": {
-    "model.txt": "f99387ac396cb3c9a3e2f905fab0f73d37250ce8bfbaca6f606f933b8155af07"
+    "model.txt": "65eaa3aca0df4dacbcde1f309ef982a8b56da90dedb29dcb15b2a072904816c7"
   }
 }

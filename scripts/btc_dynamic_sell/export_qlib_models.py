@@ -28,12 +28,15 @@ FREQTRADE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_QLIB_ROOT = Path("E:/git/qlib")
 
 
+def normalize_lf_file(path: Path) -> None:
+    """LightGBM 文本模型统一写成 LF，保证跨平台 sha256 一致。"""
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    path.write_bytes(data)
+
+
 def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    # 与运行时校验保持一致：按 LF 规范化后计算哈希
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def main():
@@ -134,6 +137,7 @@ def main():
                 d.mkdir(parents=True, exist_ok=True)
                 model_file = d / "model.txt"
                 booster.save_model(str(model_file))
+                normalize_lf_file(model_file)
                 (d / "feature_list.json").write_text(json.dumps({
                     "side": sd, "features": chosen,
                     "groups": {f: "unknown" for f in chosen},

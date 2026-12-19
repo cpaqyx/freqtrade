@@ -1,3 +1,5 @@
 *.py    eol=lf
 *.sh    eol=lf
 *.ps1   eol=crlf
+# 模型导出产物按原始字节入库/检出，禁止 Git 自动转换 CRLF 导致 sha256 校验失败
+user_data/models/** -text

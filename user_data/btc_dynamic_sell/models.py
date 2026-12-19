@@ -38,7 +38,10 @@ class SideModel:
         model_path = self.dir / self.meta.get("model_file", "model.txt")
         want = (self.meta.get("sha256") or {}).get(model_path.name)
         if want:
-            actual = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            # 按 LF 规范化后计算，避免 Windows(CRLF)/Linux(LF) 检出差异导致误报
+            actual = hashlib.sha256(
+                model_path.read_bytes().replace(b"\r\n", b"\n")
+            ).hexdigest()
             if actual.lower() != str(want).lower():
                 raise ValueError(
                     f"模型文件 sha256 校验失败: {model_path} "
