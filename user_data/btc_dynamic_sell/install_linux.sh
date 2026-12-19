@@ -44,10 +44,9 @@ fi
 chmod +x "$ROOT"/user_data/btc_dynamic_sell/*.sh
 
 if [ ! -f "$ROOT/user_data/config_btc_dynamic_1d_live.json" ]; then
-    cp "$ROOT/user_data/config_btc_dynamic_1d_live.example.json" \
-       "$ROOT/user_data/config_btc_dynamic_1d_live.json"
-    chmod 600 "$ROOT/user_data/config_btc_dynamic_1d_live.json"
-    echo "[提示] 已生成 user_data/config_btc_dynamic_1d_live.json，请填入 API key/secret 并按需修改代理"
+    echo "[错误] 未找到生产配置 user_data/config_btc_dynamic_1d_live.json（应随 git 仓库提供），请检查 git 状态" >&2
+    exit 1
 fi
+chmod 600 "$ROOT/user_data/config_btc_dynamic_1d_live.json"
 mkdir -p "$ROOT/logs"
-echo "安装完成。下一步: 编辑配置后运行 user_data/btc_dynamic_sell/start_dryrun.sh 或 start_live.sh"
+echo "安装完成。下一步: dry-run 验证 bash user_data/btc_dynamic_sell/start_dryrun.sh；实盘 bash user_data/btc_dynamic_sell/start_live.sh（或 systemd）"

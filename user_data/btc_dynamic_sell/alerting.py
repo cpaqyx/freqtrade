@@ -12,7 +12,7 @@
 - 邮件密码解析顺序：环境变量 BTC_ALERT_EMAIL_PASSWORD > 配置 password
   （支持 "ENV:VAR_NAME"）> 本地文件 user_data/btc_dynamic_sell/.email_password
 
-配置见 user_data/config_btc_dynamic_1d_live.example.json 的 btc_alert 段。
+配置见 user_data/config_btc_dynamic_1d_live.json 的 btc_alert 段。
 """
 from __future__ import annotations
 

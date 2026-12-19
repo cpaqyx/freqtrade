@@ -23,7 +23,7 @@
 | `user_data/data/binance/futures/` | 币安真实永续数据：1d/1h futures、1h mark、1h funding_rate（2019-09 起，已下载至最新） |
 | `user_data/config_btc_dynamic_1d_qlib_alignment.json` | qlib 对齐回测配置（合成同源数据、fee=0.00035、rolling、ignore_stake_limits=true） |
 | `user_data/config_btc_dynamic_1d_backtest_real.json` | 真实永续数据回测配置 |
-| `user_data/config_btc_dynamic_1d_live.json` | 实盘/dry-run 配置（只需补 API key/secret，按需改 `dry_run`） |
+| `user_data/config_btc_dynamic_1d_live.json` | 实盘/dry-run 生产配置（已入库，含 API key/secret、邮箱授权码、飞书 webhook；克隆后可直接运行） |
 | `scripts/btc_dynamic_sell/export_qlib_models.py` | 从 qlib 导出/重训 302 个模型与 registry（需 qlib 的 `.venv`） |
 | `scripts/btc_dynamic_sell/build_qlib_alignment_data.py` | 生成 qlib 同源合成永续数据 |
 | `scripts/btc_dynamic_sell/compare_qlib.py` | freqtrade 回测交易与 qlib `strategy_trades.csv` 逐笔对比 |
@@ -55,10 +55,10 @@ user_data\btc_dynamic_sell\backtest_all_schemes.bat
 user_data\btc_dynamic_sell\update_live_data.bat
 user_data\btc_dynamic_sell\backtest_real.bat
 
-:: 4) dry-run（先填 API key，dry_run=true 可先空 key）
+:: 4) dry-run（模拟盘，强制 --dry-run，不下真实订单）
 user_data\btc_dynamic_sell\start_dryrun.bat
 
-:: 5) 实盘：把 config 里 dry_run 改为 false 并填 key/secret
+:: 5) 实盘（配置已生产就绪，dry_run=false，直接运行）
 user_data\btc_dynamic_sell\start_live.bat
 
 :: 6) 自动调参
@@ -127,10 +127,10 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 
 ## 4. 实盘/dry-run 说明
 
-配置：`user_data/config_btc_dynamic_1d_live.json`
-- 必需：填 `exchange.key` / `exchange.secret`；示例配置 `dry_run=false` 表示直接实盘（按当前要求保留）；需要模拟盘时手动改为 `true` 或使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）。
+配置：`user_data/config_btc_dynamic_1d_live.json`（**已入库，生产就绪**）
+- 已内置生产凭据（币安 API key/secret、邮箱授权码、飞书 webhook），默认 `dry_run=false` 直接实盘；需要模拟盘时使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）即可，无需改配置。
 - 永续合约：`trading_mode=futures`，`margin_mode=isolated`，交易对 `BTC/USDT:USDT`，`leverage()` 固定返回 1.0。
-- 代理：`ccxt_config` / `ccxt_async_config` 已配 `httpsProxy`/`wsProxy=http://127.0.0.1:7890`，异步请求 `aiohttp_trust_env=true`；如你的代理端口不同请改这两处。
+- 代理：配置内置 `httpsProxy`/`wsProxy=http://127.0.0.1:7890` 与 `http_proxy`/`https_proxy`/`btc_update_proxy`；如目标服务器代理不同，启动时用 `BTC_PROXY=<代理URL>` 或 `BTC_PROXY=none`（直连）覆盖，无需改文件（运行时配置会写入 `.runtime_config_btc_dynamic_live.json`）。`webserver_config.json` 的代理需单独修改。
 - 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折模型）；启动/每日校验模型有效期（`test_start~test_end`）与 `meta.json` 内 `sha256`、特征列；**超出有效期仅日志 + 每日飞书/邮件告警，不拦截交易，策略继续正常运行**；模型加载或 `sha256`/特征列完整性校验失败才会告警并禁止新入场（持仓继续止损管理）。建议在年底前后重训/导出 2027 折并更新 `registry.live`。`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交；live/dry-run 若误配 `btc_alignment_mode=true` 会直接报错拒绝运行。
 - freqtrade 自动平仓开关均关闭：`minimal_roi={"0":100}`、`stoploss=-0.99`、`trailing_stop=False`、`use_custom_stoploss=False`、`exit_profit_only=False`、`ignore_roi_if_entry_signal=False`、`position_adjustment_enable=False`，无 protections。
 - 信号时点：**实盘/dry-run 实时数据默认不含未收盘 K 线**，数据帧末行就是最新已收盘日线 T；策略直接把信号写在 T 行，freqtrade 在下一交易日 T+1 开盘尝试入场，**不再对信号额外移位**（此前“把上一根信号复制到最新行”的写法会导致信号错到 T-1，已移除）。
@@ -158,8 +158,8 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
   - `[TRADE]`：每次成交明细（开/平方向、数量、成交价、名义金额、手续费、原因、已实现盈亏）；
   - `[MODEL]`：模型有效期/sha256/特征列校验结果；`[EXIT]`：历史已收盘 K 线补放止损（触发日/理论触发价/当前价）；
   - `[ALERT]`：告警触发/恢复/发送结果。
-- 告警（配置段 `btc_alert`，示例见 `config_btc_dynamic_1d_live.example.json`）：
-  - 通道：飞书机器人 Webhook + 阿里云邮箱 SMTP SSL（`smtp.aliyun.com:465`，发件人/账号 `cpaqyx@aliyun.com`，收件人 `cpaqyx@gmail.com`）；邮件密码支持环境变量 `BTC_ALERT_EMAIL_PASSWORD` > 配置 `"ENV:VAR"` > 本地 `user_data/btc_dynamic_sell/.email_password`，**生产配置请用环境变量，勿把密码写进可提交文件**；
+- 告警（配置段 `btc_alert`，见 `config_btc_dynamic_1d_live.json`）：
+  - 通道：飞书机器人 Webhook + 阿里云邮箱 SMTP SSL（`smtp.aliyun.com:465`，发件人/账号 `cpaqyx@aliyun.com`，收件人 `cpaqyx@gmail.com`）；授权码已写入生产配置（仍支持环境变量 `BTC_ALERT_EMAIL_PASSWORD` > 配置 `"ENV:VAR"` > 本地 `user_data/btc_dynamic_sell/.email_password` 覆盖，无需额外配置）；
   - 监控：每 300s 公有 ping、每 900s 私有 `fetch_balance`（`exchange.key/secret` 即使被 freqtrade 启动时从配置移除，也会从 `config_files` 回退读取）；连续 4 小时无任何成功通信 → `network_stall`；鉴权/签名/IP 白名单错误 → `auth_error` 立即告警；交易/余额错误 5 分钟内持续或连续 3 次 → `order_error`；辅助数据更新失败 → `aux_update_error`；告警恢复后发送恢复通知，同一 key 4 小时内不重复发送，飞书/邮件单通道失败按退避重试最多 20 次；
   - 实盘调用链路：`start_live.bat`（Windows）/ `user_data/btc_dynamic_sell/start_live.sh`（Linux）；
     服务器部署与 systemd 步骤见 `user_data/btc_dynamic_sell/LINUX_DEPLOY.md`。

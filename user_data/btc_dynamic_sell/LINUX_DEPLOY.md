@@ -14,7 +14,7 @@
   - 如果服务器自身有代理（如 Clash 127.0.0.1:7890），保持配置默认即可；
   - 如果代理地址不同，启动时用 `BTC_PROXY=http://代理IP:端口` 覆盖；
   - 如果服务器可直连，用 `BTC_PROXY=none` 覆盖（同时把配置里的代理字段清空/使用覆盖）。
-- 需要交易权限的 Binance 合约 API key / secret（与 `user_data/btc_0603/config_live.json` 中同一套即可）。
+- 币安合约 API key / secret 已内置在生产配置 `user_data/config_btc_dynamic_1d_live.json` 中（随仓库提交）；只需确认该 key 的 IP 白名单包含服务器（或代理）出口 IP。
 
 ## 1. 获取代码
 
@@ -45,32 +45,24 @@ bash user_data/btc_dynamic_sell/install_linux.sh
 # .venv/bin/python -m freqtrade install-ui
 ```
 
-## 3. 准备实盘配置
+## 3. 生产配置（已随仓库提交，无需手工填写）
 
-仓库中 `user_data/config_btc_dynamic_1d_live.json` 不入库（含 API 密钥）。二选一：
+`user_data/config_btc_dynamic_1d_live.json` 已入库并配置为直接上生产：
 
-**方式 A（推荐，从本机 scp）**
-```powershell
-# 在本地 Windows 执行（将 ubuntu 换成服务器登录用户，IP 换成服务器地址）
-scp E:\git\freqtrade\user_data\config_btc_dynamic_1d_live.json ubuntu@<服务器IP>:/opt/git/freqtrade/user_data/config_btc_dynamic_1d_live.json
-```
+- `dry_run: false`、币安 API key/secret、邮箱授权码（`btc_alert.email.password`）、飞书 webhook、入场闸门/数据质量/告警参数全部就绪；
+- `install_linux.sh` 会校验该文件存在并设权限 600；克隆后**无需复制模板、无需 export 密码**；
+- 旧模板 `config_btc_dynamic_1d_live.example.json` 已移除，只保留这一份生产配置。
 
-**方式 B（服务器上手写/复制模板）**
-```bash
-cd /opt/git/freqtrade
-cp user_data/config_btc_dynamic_1d_live.example.json user_data/config_btc_dynamic_1d_live.json
-chmod 600 user_data/config_btc_dynamic_1d_live.json
-nano user_data/config_btc_dynamic_1d_live.json
-# 修改以下字段：
-#   "dry_run": false
-#   "exchange.key": "<API_KEY>"
-#   "exchange.secret": "<API_SECRET>"
-#   "btc_update_proxy" / "ccxt_config.httpsProxy" / "ccxt_async_config.httpsProxy" / "http_proxy" / "https_proxy": 服务器实际代理
-#   如需外部访问 API：api_server.listen_ip_address 改为 0.0.0.0（注意安全组/鉴权）
-#   告警段 btc_alert：飞书 webhook 已内置；阿里云邮箱 SMTP 为 smtp.aliyun.com:465 SSL，
-#   账号/发件人 cpaqyx@aliyun.com，收件人 cpaqyx@gmail.com；邮件密码不要写进提交文件，
-#   启动前 export BTC_ALERT_EMAIL_PASSWORD='授权码'（或写入 user_data/btc_dynamic_sell/.email_password 并 chmod 600）
-```
+仅在以下情况需要调整：
+
+1. **代理**：配置默认 `http://127.0.0.1:7890`（`exchange.ccxt_config/ccxt_async_config`、`http_proxy`/`https_proxy`/`btc_update_proxy`）。
+   - 若服务器本机 7890 有代理：保持不变；
+   - 若代理地址不同：启动时设 `BTC_PROXY=http://IP:PORT`（systemd 里加 `Environment=BTC_PROXY=...`），会生成运行时配置覆盖，不改仓库文件；
+   - 若服务器可直连 Binance：设 `BTC_PROXY=none`（systemd 里 `Environment=BTC_PROXY=none`）；
+   - 9002 监控页读取 `user_data/webserver_config.json`，其 `httpsProxy`/`wsProxy` 不走 `BTC_PROXY` 覆盖，需单独修改。
+2. **Binance API key 的 IP 白名单**：必须包含服务器（或代理）出口 IP，否则策略会告警 `auth_error` 并无法下单。
+3. **API 外部访问（可选）**：默认监听 `127.0.0.1:8086`，建议保持并用 SSH 隧道；需要暴露时用 `BTC_LISTEN_IP=0.0.0.0` 或改配置（同时修改强口令）。
+4. **安全提醒**：仓库为 public，这份配置含 API key、邮箱授权码、飞书 webhook；请把 API key 的 IP 白名单限制到服务器出口 IP，必要时轮换。
 
 > 告警与监测：策略内置 `alerting.py`，每 300s 公有 ping、每 900s 私有 `fetch_balance`；
 > 连续 4 小时无法连通、API 鉴权/IP 白名单报错、余额/交易接口错误、辅助数据更新失败时，
@@ -162,7 +154,7 @@ bash user_data/btc_dynamic_sell/start_webserver.sh
 
 - **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/btc_live_data.log`、`user_data/data_btc_live/update_status.json`；
   连续 4 小时连不上代理/币安会收到飞书 + 邮件告警（`[ALERT]` 日志）。
-- **收不到告警邮件**：确认启动环境已提供 `BTC_ALERT_EMAIL_PASSWORD`（systemd 已配置 `EnvironmentFile=-/opt/git/freqtrade/user_data/btc_dynamic_sell/.env`，可写入一行 `BTC_ALERT_EMAIL_PASSWORD=<授权码>` 并 `chmod 600 .env`；前台启动可 `export`），并检查 `[ALERT]` 日志中的发送/重试结果。
+- **收不到告警邮件**：授权码已写入配置 `btc_alert.email.password`，无需环境变量；如被环境变量 `BTC_ALERT_EMAIL_PASSWORD` 覆盖为空需取消；检查 `[ALERT]` 日志中的发送/重试结果及服务器到 `smtp.aliyun.com:465` 的出站连通性。
 - **API key 权限/IP 白名单**：需开启合约交易权限，且服务器出口 IP 在 Binance API 白名单内。
 - **资金不足/最小下单量**：`tradable_balance_ratio=0.99` 预留手续费；初始资金需满足 Binance BTCUSDT 永续最小名义金额。
 - **`--dry-run` 与实盘数据库分离**：dry-run 默认使用 `tradesv3_btc_dynamic_dryrun.sqlite`，实盘使用 `tradesv3_btc_dynamic_live.sqlite`。

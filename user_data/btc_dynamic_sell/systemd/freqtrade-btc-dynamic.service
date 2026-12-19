@@ -12,9 +12,7 @@ WorkingDirectory=/opt/git/freqtrade
 # 确保日志目录存在（StandardOutput/StandardError append 依赖该目录）
 ExecStartPre=/bin/mkdir -p /opt/git/freqtrade/logs
 Environment=PYTHONUNBUFFERED=1
-# 告警邮件密码（阿里云邮箱授权码）；可在 .env 中写 BTC_ALERT_EMAIL_PASSWORD=... 并 chmod 600
-EnvironmentFile=-/opt/git/freqtrade/user_data/btc_dynamic_sell/.env
-# 可选：代理覆盖（不设置则使用配置文件中的代理）
+# 可选：代理覆盖（配置已内置 127.0.0.1:7890；若本机直连 Binance 可设 BTC_PROXY=none）
 # Environment=BTC_PROXY=http://127.0.0.1:7890
 # Environment=BTC_API_PORT=8086
 # Environment=BTC_LISTEN_IP=127.0.0.1

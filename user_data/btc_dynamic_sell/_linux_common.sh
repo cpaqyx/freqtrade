@@ -22,7 +22,7 @@ _check_common() {
     fi
     if [ ! -f "$BASE_CFG" ]; then
         echo "[错误] 未找到配置文件: $BASE_CFG" >&2
-        echo "       可从 user_data/config_btc_dynamic_1d_live.example.json 复制并填入 API key/secret" >&2
+        echo "       请执行 git pull 恢复仓库内的 user_data/config_btc_dynamic_1d_live.json" >&2
         exit 1
     fi
     if [ ! -f "$MODEL_REGISTRY" ]; then

@@ -43,8 +43,8 @@
   },
   "exchange": {
     "name": "binance",
-    "key": "YOUR_BINANCE_API_KEY",
-    "secret": "YOUR_BINANCE_API_SECRET",
+    "key": "eSJi1tUr5t6zCRzIP8sMf97dMBFAM01c01OnidXaHEyK3T0cihABbDPei8a0rZ9n",
+    "secret": "WD6E1nF6AEy2vZ5VmorQlyFAZaW8OvALUBFr3npxEdQHaY1YpZa8TIbs9BGnqO8O",
     "pair_whitelist": [
       "BTC/USDT:USDT"
     ],
@@ -117,7 +117,7 @@
       "smtp_port": 465,
       "use_ssl": true,
       "username": "cpaqyx@aliyun.com",
-      "password": "ENV:BTC_ALERT_EMAIL_PASSWORD",
+      "password": "no0523cp",
       "sender": "cpaqyx@aliyun.com",
       "recipients": [
         "cpaqyx@gmail.com"
