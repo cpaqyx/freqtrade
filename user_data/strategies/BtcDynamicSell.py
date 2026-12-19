@@ -156,6 +156,7 @@ class BtcDynamicSell(IStrategy):
         self._day_open_last_try: tuple[str, float] | None = None
         # ---- 模型有效期/数据质量 ----
         self._model_valid = True
+        self._model_expired = False
         self._model_msg = ""
         self._model_check_day = None
         self._aux_fresh_ok = True
@@ -247,7 +248,12 @@ class BtcDynamicSell(IStrategy):
         if snap and "data_ok" in snap:
             q_txt = "通过" if snap.get("data_ok") else f"未通过（禁止新入场）: {snap.get('data_msg') or '-'}"
             logger.info("[DATA] 数据质量检查: %s", q_txt)
-            m_txt = "有效" if snap.get("model_valid", True) else f"无效（禁止新入场）: {snap.get('model_msg') or '-'}"
+            if not snap.get("model_valid", True):
+                m_txt = f"无效（禁止新入场）: {snap.get('model_msg') or '-'}"
+            elif snap.get("model_expired"):
+                m_txt = f"已过期（仅告警不拦截，策略继续正常运行）: {snap.get('model_msg') or '-'}"
+            else:
+                m_txt = "有效"
             logger.info("[DATA] 模型有效期检查: %s", m_txt)
 
         if self._alert is not None and status:
@@ -335,16 +341,24 @@ class BtcDynamicSell(IStrategy):
             return []
 
     def _validate_live_model(self, now_utc: datetime) -> bool:
-        """检查 registry.live 有效期与模型完整性（sha256/特征列），每日检查一次。"""
+        """检查 registry.live 有效期与模型完整性（sha256/特征列），每日检查一次。
+
+        规则：
+        - 超出有效期（test_start~test_end）：仅日志 + 每日告警，不拦截交易，策略继续正常运行；
+        - 模型加载/sha256/特征列完整性失败：告警并禁止新入场（持仓仍按动态止损规则管理）。
+        """
         if self._model_mode != "live":
             self._model_valid = True
+            self._model_expired = False
             return True
         day = now_utc.date()
         if self._model_check_day == day:
             return self._model_valid
         self._model_check_day = day
-        ok = True
+        expired = False
+        load_failed = False
         msg = ""
+        info = ""
         try:
             fe = self._store.live_entry
             start = pd.Timestamp(fe["test_start"]).date()
@@ -353,38 +367,63 @@ class BtcDynamicSell(IStrategy):
             for sd in ("long", "short"):
                 self._store.get_side_model(fe["sides"][sd]["dir"], sd)
             if not (start <= day <= end):
-                ok = False
+                expired = True
                 msg = (
                     f"registry.live ({fe.get('scheme')}/{fe.get('fold')}) 有效期 "
                     f"{start} ~ {end}，当前 UTC 日期 {day} 已超出有效期"
+                    "（仅告警不拦截，策略继续正常运行；建议尽快重训/导出新折模型并更新 registry.live）"
                 )
             else:
-                logger.info(
-                    "[MODEL] 模型校验通过: %s/%s 有效期 %s ~ %s，sha256 与特征列正常（长期=%s 短期=%s 个特征）",
-                    fe.get("scheme"), fe.get("fold"), start, end,
-                    len(self._store.get_side_model(fe["sides"]["long"]["dir"], "long").features),
-                    len(self._store.get_side_model(fe["sides"]["short"]["dir"], "short").features),
+                info = (
+                    f"模型校验通过: {fe.get('scheme')}/{fe.get('fold')} 有效期 {start} ~ {end}，"
+                    "sha256 与特征列正常（长期=%s 短期=%s 个特征）"
+                    % (
+                        len(self._store.get_side_model(fe["sides"]["long"]["dir"], "long").features),
+                        len(self._store.get_side_model(fe["sides"]["short"]["dir"], "short").features),
+                    )
                 )
         except Exception as exc:
-            ok = False
+            load_failed = True
             msg = f"模型加载/完整性校验失败: {type(exc).__name__}: {exc}"
-        self._model_valid = ok
-        self._model_msg = msg
-        if ok:
-            if self._alert is not None:
-                self._alert.resolve(
-                    "model_expired", "模型已恢复有效", "registry.live 当前模型在有效期内且校验通过。"
-                )
-        else:
+
+        if load_failed:
+            self._model_valid = False
+            self._model_expired = False
+            self._model_msg = msg
             logger.error("[MODEL] %s", msg)
             if self._alert is not None:
                 self._alert.notify(
-                    "model_expired",
-                    "实盘模型过期或校验失败",
+                    "model_invalid",
+                    "实盘模型加载/完整性校验失败（已禁止新入场）",
                     f"{msg}\n已禁止新入场（持仓仍按动态止损规则管理）；"
-                    "请重训/导出新折模型并更新 registry.live。",
+                    "请重新导出模型并更新 registry.live。",
                 )
-        return ok
+            return self._model_valid
+
+        self._model_valid = True
+        self._model_expired = expired
+        self._model_msg = msg
+        if expired:
+            logger.warning("[MODEL] %s", msg)
+            if self._alert is not None:
+                self._alert.notify(
+                    "model_expired",
+                    "实盘模型已过期（仅告警，不拦截交易）",
+                    f"{msg}\n策略继续正常运行（不禁止新入场）；"
+                    "请尽快重训/导出新折模型并更新 registry.live。",
+                )
+        else:
+            logger.info("[MODEL] %s", info)
+            if self._alert is not None:
+                self._alert.resolve(
+                    "model_expired", "模型已更新为有效期内版本",
+                    "registry.live 当前模型在有效期内且校验通过。",
+                )
+                self._alert.resolve(
+                    "model_invalid", "模型完整性校验已恢复",
+                    "registry.live 当前模型已通过加载/完整性校验。",
+                )
+        return self._model_valid
 
     def _check_aux_fresh(self, now_utc: datetime) -> tuple[bool, list[str]]:
         sig = (self._file_sig(self._funding_csv), self._file_sig(self._fear_greed_csv))
@@ -587,6 +626,7 @@ class BtcDynamicSell(IStrategy):
                 "data_ok": self._data_ok,
                 "data_msg": self._data_msg,
                 "model_valid": self._model_valid,
+                "model_expired": self._model_expired,
                 "model_msg": self._model_msg,
             }
             if (not cache_hit) or (time.time() - self._last_data_log_ts >= 900):
@@ -1115,7 +1155,7 @@ class BtcDynamicSell(IStrategy):
                 return False
             if not self._model_valid:
                 self._warn_throttled(
-                    "entry_model", "[GATE] 拒绝入场：模型无效/过期: %s",
+                    "entry_model", "[GATE] 拒绝入场：模型加载/完整性校验失败: %s",
                     self._model_msg, interval=60,
                 )
                 return False

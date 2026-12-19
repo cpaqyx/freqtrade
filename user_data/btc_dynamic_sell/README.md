@@ -131,7 +131,7 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 - 必需：填 `exchange.key` / `exchange.secret`；示例配置 `dry_run=false` 表示直接实盘（按当前要求保留）；需要模拟盘时手动改为 `true` 或使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）。
 - 永续合约：`trading_mode=futures`，`margin_mode=isolated`，交易对 `BTC/USDT:USDT`，`leverage()` 固定返回 1.0。
 - 代理：`ccxt_config` / `ccxt_async_config` 已配 `httpsProxy`/`wsProxy=http://127.0.0.1:7890`，异步请求 `aiohttp_trust_env=true`；如你的代理端口不同请改这两处。
-- 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折模型）；启动/每日校验模型有效期（`test_start~test_end`）与 `meta.json` 内 `sha256`、特征列；**过期或校验失败会告警并禁止新入场**（持仓继续止损管理），跨年后需先重训/导出 2027 折。`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交；live/dry-run 若误配 `btc_alignment_mode=true` 会直接报错拒绝运行。
+- 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折模型）；启动/每日校验模型有效期（`test_start~test_end`）与 `meta.json` 内 `sha256`、特征列；**超出有效期仅日志 + 每日飞书/邮件告警，不拦截交易，策略继续正常运行**；模型加载或 `sha256`/特征列完整性校验失败才会告警并禁止新入场（持仓继续止损管理）。建议在年底前后重训/导出 2027 折并更新 `registry.live`。`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交；live/dry-run 若误配 `btc_alignment_mode=true` 会直接报错拒绝运行。
 - freqtrade 自动平仓开关均关闭：`minimal_roi={"0":100}`、`stoploss=-0.99`、`trailing_stop=False`、`use_custom_stoploss=False`、`exit_profit_only=False`、`ignore_roi_if_entry_signal=False`、`position_adjustment_enable=False`，无 protections。
 - 信号时点：**实盘/dry-run 实时数据默认不含未收盘 K 线**，数据帧末行就是最新已收盘日线 T；策略直接把信号写在 T 行，freqtrade 在下一交易日 T+1 开盘尝试入场，**不再对信号额外移位**（此前“把上一根信号复制到最新行”的写法会导致信号错到 T-1，已移除）。
 - 止损执行（实盘）：`custom_exit` 从建仓日起**逐根重放所有已收盘 K 线**及今日虚拟 K 线（开盘=今日 UTC 开盘价，高/低含当前实时价）；重启/断线期间任一历史 bar 首次触发止损会立即按市价平仓并输出 `[EXIT] 补放历史已收盘K线止损` 日志；建仓日早于/缺失于加载窗口时用 `trade.open_rate` 兜底（忽略 MA6，初始止损按 ±4%）并告警；建仓日早于 400 根窗口的老仓位不再静默失去止损管理。盘中止损仍只有 30 秒轮询价格，插针可能延迟到下次轮询，实际成交价/滑点/手续费/资金费与回测会有偏差。
@@ -167,7 +167,7 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 风险提示：
 1. 真实交易所手续费/资金费与回测 `fee=0.00035` 不同（实盘以交易所实际费率为准；可把 live 配置 fee 改成账户实际 taker 费率用于 dry-run 估算）。训练/回测用币安现货日线，实盘用 U 本位永续日线，存在基差/插针差异（真实永续回测约 371/401 笔一致、30 笔缺失/31 笔新增），属已接受的数据源差异；若要求严格复现需改用现货信号并重新验证。
 2. 实盘仓位 `stake_amount=unlimited` 但 `tradable_balance_ratio=0.99`（预留 1% 手续费），且受交易所 1000 BTC 及杠杆档位限制（未开启 ignore_stake_limits），与 qlib 理论 100% 全权益复利在资金量增大后会有差异；请根据账户规模评估容量。
-3. 模型为 annual 2026 折的静态模型；**当前模型有效期至 2026-12-31**，跨年后策略会拒绝新入场并告警，需重新训练/导出 2027 折模型并更新 registry（见下节）。
+3. 模型为 annual 2026 折的静态模型；**当前模型有效期至 2026-12-31**，跨年后仅每天日志 + 飞书/邮件告警（`model_expired`），**不会拦截交易、策略照常运行**；建议重训/导出 2027 折模型并更新 registry（见下节）。
 4. 盘中止损仅按最新价近似，极端跳空/插针/流动性不足时成交价可能偏离回测止损价；历史已收盘 bar 触发的止损会在下一轮循环按市价补放。
 
 ---

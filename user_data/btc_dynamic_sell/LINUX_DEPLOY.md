@@ -80,7 +80,8 @@ nano user_data/config_btc_dynamic_1d_live.json
 > `btc_reentry_max_per_day` 次（默认 1 次）；状态保存在 `user_data/data_btc_live/live_state.json`
 > （dry-run 使用 `live_state_dryrun.json`，互不影响）。
 > 数据质量与模型：资金费率超过 24h / 恐慌贪婪超过 2 天未更新，或末行关键特征为 NaN 时禁止新入场并告警；
-> 模型启动/每日校验有效期（当前 annual/2026 至 2026-12-31）与 sha256，过期或校验失败禁止新入场并告警。
+> 模型启动/每日校验有效期（当前 annual/2026 至 2026-12-31）与 sha256：**过期仅每天日志 + 飞书/邮件告警，
+> 不拦截交易**；模型加载/sha256/特征列完整性失败才会禁止新入场并告警。
 > 历史止损补放：实盘逐根重放建仓日至当前所有已收盘 K 线 + 今日虚拟 K 线，重启/断线期间漏掉的止损会按市价补平。
 > 单实例锁：`start_live.sh` 使用 `flock` 防止重复启动（锁文件 `logs/btc_dynamic_live.lock`）。
 
@@ -165,6 +166,6 @@ bash user_data/btc_dynamic_sell/start_webserver.sh
 - **API key 权限/IP 白名单**：需开启合约交易权限，且服务器出口 IP 在 Binance API 白名单内。
 - **资金不足/最小下单量**：`tradable_balance_ratio=0.99` 预留手续费；初始资金需满足 Binance BTCUSDT 永续最小名义金额。
 - **`--dry-run` 与实盘数据库分离**：dry-run 默认使用 `tradesv3_btc_dynamic_dryrun.sqlite`，实盘使用 `tradesv3_btc_dynamic_live.sqlite`。
-- **模型更新**：当前 `registry.live` 为 annual 2026 折（有效期 2026-12-31）；跨年后策略会拒绝新入场并告警，需用 qlib 重训并导出新折模型后更新 `user_data/models/btc_dynamic_sell_btc/`。
+- **模型更新**：当前 `registry.live` 为 annual 2026 折（有效期 2026-12-31）；跨年后仅每天日志 + 飞书/邮件告警（`model_expired`），**不会拦截交易**，策略照常运行；建议用 qlib 重训并导出新折模型后更新 `user_data/models/btc_dynamic_sell_btc/`。
 - **数据过期/特征异常**：查看 `[DATA] 数据质量检查` / `[DATA] 模型有效期检查` 日志与 `[ALERT] data_stale/model_expired`；数据恢复或更新模型后告警会自动解除。
 - **启动报 lightgbm 导入错误**：执行 `.venv/bin/pip install "lightgbm==4.7.0"`，并 `sudo apt-get install -y libgomp1`。

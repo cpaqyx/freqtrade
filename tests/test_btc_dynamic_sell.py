@@ -254,15 +254,59 @@ def test_gate_state_reentry_cooldown_and_limit(tmp_path, monkeypatch):
     assert s._check_entry_gate(pair, 1.0, 100.0, later, "long") is False
 
 
-def test_model_expired_blocks_new_entries(monkeypatch):
+class _FakeAlert:
+    def __init__(self):
+        self.notified = []
+        self.resolved = []
+
+    def notify(self, key, title, body, **kwargs):
+        self.notified.append((key, title, body))
+        return True
+
+    def resolve(self, key, title, body):
+        self.resolved.append((key, title, body))
+
+
+def test_model_expired_alerts_only_without_blocking(tmp_path, monkeypatch):
     from freqtrade.enums import RunMode
 
     s = _live_strategy(monkeypatch)
     s._store.registry["live"]["test_end"] = "2026-01-31 00:00:00"
+    alert = _FakeAlert()
+    s._alert = alert
+    s._state_path = tmp_path / "live_state_test.json"
+    s.dp = SimpleNamespace(runmode=RunMode.DRY_RUN)
+    monkeypatch.setattr(s, "_today_open", lambda pair, day: 100.0)
+    now = datetime(2026, 12, 19, 1, 0, tzinfo=timezone.utc)
+
+    # 过期：返回 True（不拦截）、发送 model_expired 告警、仍允许入场
+    assert s._validate_live_model(now) is True
+    assert s._model_valid is True
+    assert s._model_expired is True
+    assert [k for k, _, _ in alert.notified] == ["model_expired"]
+    assert s.confirm_trade_entry(
+        "BTC/USDT:USDT", "market", 1.0, 100.0, "GTC", now, None, "long"
+    ) is True
+    # 同一天重复校验不再重复告警
+    assert s._validate_live_model(now) is True
+    assert len(alert.notified) == 1
+
+
+def test_model_integrity_failure_blocks_new_entries(tmp_path, monkeypatch):
+    from freqtrade.enums import RunMode
+
+    s = _live_strategy(monkeypatch)
+    s._store.registry["live"]["sides"]["long"]["dir"] = "schemes/annual/2026/missing_long"
+    alert = _FakeAlert()
+    s._alert = alert
+    s._state_path = tmp_path / "live_state_test.json"
+    s.dp = SimpleNamespace(runmode=RunMode.DRY_RUN)
     now = datetime(2026, 12, 19, 11, 0, tzinfo=timezone.utc)
+
     assert s._validate_live_model(now) is False
     assert s._model_valid is False
-    s.dp = SimpleNamespace(runmode=RunMode.DRY_RUN)
+    assert s._model_expired is False
+    assert any(k == "model_invalid" for k, _, _ in alert.notified)
     assert s.confirm_trade_entry(
         "BTC/USDT:USDT", "market", 1.0, 100.0, "GTC", now, None, "long"
     ) is False
