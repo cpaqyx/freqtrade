@@ -2,8 +2,8 @@
   "$schema": "https://schema.freqtrade.io/schema.json",
   "max_open_trades": 1,
   "stake_currency": "USDT",
-  "stake_amount": "unlimited",
-  "tradable_balance_ratio": 0.99,
+  "stake_amount": 60,
+  "tradable_balance_ratio": 1.0,
   "fiat_display_currency": "USD",
   "dry_run": false,
   "dry_run_wallet": 10000,
@@ -129,5 +129,6 @@
     "order_error_threshold_count": 3,
     "order_error_threshold_sec": 300,
     "repeat_interval_hours": 4
-  }
+  },
+  "btc_leverage": 5.0
 }

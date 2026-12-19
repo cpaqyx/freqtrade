@@ -111,6 +111,8 @@ class BtcDynamicSell(IStrategy):
         self._store = ModelStore(config.get("btc_model_root"))
         self._scheme = str(config.get("btc_scheme", "annual"))
         self._model_mode = str(config.get("btc_model_mode", "rolling"))
+        # 杠杆默认 1x（与 qlib 单边 1x 无杠杆一致）；可用配置 btc_leverage 调整（受交易所上限约束）
+        self._leverage = max(1.0, float(config.get("btc_leverage", 1.0) or 1.0))
 
         def _resolve(key: str, default: str) -> Path:
             val = Path(config.get(key, default))
@@ -675,8 +677,12 @@ class BtcDynamicSell(IStrategy):
     # ------------------------------------------------------------------ 杠杆
     def leverage(self, pair: str, current_time, current_rate: float, proposed_leverage: float,
                  max_leverage: float, side: str, **kwargs) -> float:
-        # 本版本固定 1x（与 qlib 单边 1x 无杠杆一致）
-        return 1.0
+        # 默认 1x（与 qlib 单边 1x 无杠杆一致）；可用配置 btc_leverage 调整（受交易所上限约束）
+        try:
+            cap = float(max_leverage)
+        except (TypeError, ValueError):
+            cap = 1.0
+        return max(1.0, min(cap, float(self._leverage)))
 
     # ------------------------------------------------------------------ 平仓（qlib base 止损）
     def _is_backtest(self) -> bool:

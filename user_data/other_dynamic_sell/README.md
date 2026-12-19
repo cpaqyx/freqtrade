@@ -204,7 +204,7 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
 
 ## 5. 实盘 / dry-run 说明
 
-- 配置：`user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json`（本地生成、不入库；`dry_run=false`、1x、`ds_entry_gate=true`、`ds_alert` 同 BTC）。
+- 配置：`user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json`（本地生成、不入库；`dry_run=false`、`ds_entry_gate=true`、`ds_alert` 同 BTC）。当前 ETH 实盘为 `stake_amount=45`（保证金 45 USDT）、`ds_leverage=5.0`（名义约 225 USDT）、`tradable_balance_ratio=1.0`，与 BTC（保证金 60、5x）共用合约账户，合计占用 105 USDT；账户余额仅约 $105 时手续费/资金费几乎无缓冲，需额外充值或下调两边保证金。
   - API 端口：`eth` 8087、`sol` 8088、`bnb` 8089，均监听 `0.0.0.0`，登录账号见配置 `api_server.username/password`（独立强口令）。
   - 三个策略共用同一 Binance API key/邮箱/飞书（`bot_name` 分别 `other_dynamic_sell_<coin>_live`，告警标题带币种区分）；同账户多币种同时实盘的保证金/持仓会共享账户权益，上线前请按资金规模评估。
 - 代理：配置内置 `http://127.0.0.1:7890`；Linux 启动可用 `DS_PROXY=http://ip:port` 或 `DS_PROXY=none` 覆盖（写入运行时配置，不改仓库文件）。
@@ -223,5 +223,5 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
 
 1. 模型为 2026 折静态模型，有效期至 2026-12-31，跨年后仅告警不拦截；请及时重训/导出新折。
 2. 实盘用永续数据、回测/训练用现货数据，存在基差与插针差异；真实永续回测与 qlib 报告收益可能相差很大（见第 4 节），属路径依赖差异。
-3. 交易所实际手续费/资金费与回测 `fee=0.00035` 不同，实盘以账户实际费率为准；`stake_amount=unlimited` + `tradable_balance_ratio=0.99` 受交易所持仓上限约束。
+3. 交易所实际手续费/资金费与回测 `fee=0.00035` 不同，实盘以账户实际费率为准；固定 `stake_amount` 时多币种共享可用余额，`stake_amount=unlimited` + `tradable_balance_ratio=0.99` 则先触发信号的实例占用约 99% 可用余额，受交易所持仓上限约束。
 4. 配置文件含密钥，不入 Git；仓库为 public 时请勿把配置/数据/日志提交，泄露后及时轮换密钥与口令。
