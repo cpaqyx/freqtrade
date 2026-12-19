@@ -1,0 +1,28 @@
+{
+  "scheme": "quarter_v6",
+  "fold": "2026-Q4",
+  "side": "short",
+  "symbol": "SOLUSDT",
+  "alpha": 0.25,
+  "best_iter": 312,
+  "threshold": -0.005995090169167387,
+  "n_features": 37,
+  "n_train": 2050,
+  "n_valid": 183,
+  "valid_rank_ic": 0.21449454765847778,
+  "train_start": "2020-08-11 00:00:00",
+  "train_end": "2026-03-31 00:00:00",
+  "valid_start": "2026-04-01 00:00:00",
+  "valid_end": "2026-09-30 00:00:00",
+  "test_start": "2026-10-01 00:00:00",
+  "test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "91c0f771c0a0aa800c3d10c7f5d5ba8e1a4f8f4f53cccea493dae17e9d4c72ec"
+  },
+  "source_version": "solusdt_quarter_v6_fold2026q4_20261209_202612181512_9ec649c7",
+  "source_git_commit": "9ec649c7",
+  "source_dir": "E:\\git\\qlib\\.qlib\\other\\sol\\freqtrade_export\\solusdt_quarter_v6_fold2026q4_20261209_202612181512_9ec649c7"
+}

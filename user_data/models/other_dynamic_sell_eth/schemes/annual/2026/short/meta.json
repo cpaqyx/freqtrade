@@ -1,0 +1,28 @@
+{
+  "scheme": "annual",
+  "fold": "2026",
+  "side": "short",
+  "symbol": "ETHUSDT",
+  "alpha": 0.25,
+  "best_iter": 343,
+  "threshold": -0.006105796241049712,
+  "n_features": 36,
+  "n_train": 2682,
+  "n_valid": 365,
+  "valid_rank_ic": 0.28792053645785143,
+  "train_start": "2017-08-17 00:00:00",
+  "train_end": "2024-12-31 00:00:00",
+  "valid_start": "2025-01-01 00:00:00",
+  "valid_end": "2025-12-31 00:00:00",
+  "test_start": "2026-01-01 00:00:00",
+  "test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "f0d8ef367158f0e60265d92b4f97b4183459b29287b7511310ca943ac58a124a"
+  },
+  "source_version": "ethusdt_fold2026_20261209_202612181513_9ec649c7",
+  "source_git_commit": "9ec649c7",
+  "source_dir": "E:\\git\\qlib\\.qlib\\other\\eth\\freqtrade_export\\ethusdt_fold2026_20261209_202612181513_9ec649c7"
+}

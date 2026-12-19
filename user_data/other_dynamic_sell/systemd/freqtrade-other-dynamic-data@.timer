@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily OtherDynamicSell data refresh shortly after UTC 00:00 (%i)
+
+[Timer]
+# 每天 UTC 00:10（北京时间 08:10）执行一次，处于 UTC 00:00 日线切换/恐慌贪婪更新之后
+OnCalendar=*-*-* 00:10:00 UTC
+Persistent=true
+Unit=freqtrade-other-dynamic-data@%i.service
+
+[Install]
+WantedBy=timers.target

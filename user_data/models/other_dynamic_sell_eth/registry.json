@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-19T21:57:18",
+  "coin": "eth",
+  "symbol": "ETHUSDT",
+  "live": {
+    "scheme": "quarter_v6",
+    "fold": "2026-Q4",
+    "train_start": "2017-08-17 00:00:00",
+    "train_end": "2026-03-31 00:00:00",
+    "valid_start": "2026-04-01 00:00:00",
+    "valid_end": "2026-09-30 00:00:00",
+    "test_start": "2026-10-01 00:00:00",
+    "test_end": "2026-12-31 00:00:00",
+    "sides": {
+      "long": {
+        "dir": "schemes/quarter_v6/2026_Q4/long",
+        "alpha": 0.5,
+        "best_iter": 1138,
+        "threshold": -0.001616720824659496,
+        "n_features": 38,
+        "test_start": "2026-10-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      },
+      "short": {
+        "dir": "schemes/quarter_v6/2026_Q4/short",
+        "alpha": 0.25,
+        "best_iter": 994,
+        "threshold": -0.0005922508836080551,
+        "n_features": 36,
+        "test_start": "2026-10-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      }
+    }
+  },
+  "alternates": [
+    {
+      "scheme": "annual",
+      "fold": "2026",
+      "test_start": "2026-01-01 00:00:00",
+      "test_end": "2026-12-31 00:00:00",
+      "n_features": {
+        "long": 38,
+        "short": 36
+      }
+    }
+  ],
+  "schemes": {
+    "annual": {
+      "folds": [
+        {
+          "fold": "2026",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2026/long",
+              "alpha": 0.25,
+              "best_iter": 969,
+              "threshold": -0.0041474672865200015,
+              "n_features": 38,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2026/short",
+              "alpha": 0.25,
+              "best_iter": 343,
+              "threshold": -0.006105796241049712,
+              "n_features": 36,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "quarter_v6": {
+      "folds": [
+        {
+          "fold": "2026-Q4",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2026-03-31 00:00:00",
+          "valid_start": "2026-04-01 00:00:00",
+          "valid_end": "2026-09-30 00:00:00",
+          "test_start": "2026-10-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/quarter_v6/2026_Q4/long",
+              "alpha": 0.5,
+              "best_iter": 1138,
+              "threshold": -0.001616720824659496,
+              "n_features": 38,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/quarter_v6/2026_Q4/short",
+              "alpha": 0.25,
+              "best_iter": 994,
+              "threshold": -0.0005922508836080551,
+              "n_features": 36,
+              "test_start": "2026-10-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

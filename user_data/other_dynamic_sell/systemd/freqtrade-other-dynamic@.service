@@ -1,0 +1,28 @@
+[Unit]
+Description=Freqtrade OtherDynamicSell Live Bot (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 按实际运行用户修改（如 ubuntu / root）
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/git/freqtrade
+ExecStartPre=/bin/mkdir -p /opt/git/freqtrade/logs
+Environment=PYTHONUNBUFFERED=1
+Environment=DS_COIN=%i
+Environment=DS_CONFIG=/opt/git/freqtrade/user_data/config_other_dynamic_1d_%i_live.json
+# 可选：代理/端口覆盖（默认取配置文件）
+# Environment=DS_PROXY=http://127.0.0.1:7890
+# Environment=DS_LISTEN_IP=0.0.0.0
+ExecStart=/opt/git/freqtrade/user_data/other_dynamic_sell/start_live.sh
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+KillSignal=SIGINT
+StandardOutput=append:/opt/git/freqtrade/logs/other_%i_live_stdout.log
+StandardError=append:/opt/git/freqtrade/logs/other_%i_live_stderr.log
+
+[Install]
+WantedBy=multi-user.target

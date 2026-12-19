@@ -1,0 +1,115 @@
+{
+  "generated_at": "2026-12-19T21:57:18",
+  "coin": "bnb",
+  "symbol": "BNBUSDT",
+  "live": {
+    "scheme": "month",
+    "fold": "2026-12",
+    "train_start": "2017-11-06 00:00:00",
+    "train_end": "2025-11-30 00:00:00",
+    "valid_start": "2025-12-01 00:00:00",
+    "valid_end": "2026-11-30 00:00:00",
+    "test_start": "2026-12-01 00:00:00",
+    "test_end": "2026-12-31 00:00:00",
+    "sides": {
+      "long": {
+        "dir": "schemes/month/2026_12/long",
+        "alpha": 0.25,
+        "best_iter": 264,
+        "threshold": -3.716055157896103e-06,
+        "n_features": 38,
+        "test_start": "2026-12-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      },
+      "short": {
+        "dir": "schemes/month/2026_12/short",
+        "alpha": 0.75,
+        "best_iter": 386,
+        "threshold": -0.0040660994378174855,
+        "n_features": 37,
+        "test_start": "2026-12-01 00:00:00",
+        "test_end": "2026-12-31 00:00:00"
+      }
+    }
+  },
+  "alternates": [
+    {
+      "scheme": "annual",
+      "fold": "2026",
+      "test_start": "2026-01-01 00:00:00",
+      "test_end": "2026-12-31 00:00:00",
+      "n_features": {
+        "long": 37,
+        "short": 38
+      }
+    }
+  ],
+  "schemes": {
+    "annual": {
+      "folds": [
+        {
+          "fold": "2026",
+          "train_start": "2017-11-06 00:00:00",
+          "train_end": "2024-12-31 00:00:00",
+          "valid_start": "2025-01-01 00:00:00",
+          "valid_end": "2025-12-31 00:00:00",
+          "test_start": "2026-01-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/annual/2026/long",
+              "alpha": 0.75,
+              "best_iter": 392,
+              "threshold": -0.0046049189683709316,
+              "n_features": 37,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/annual/2026/short",
+              "alpha": 0.75,
+              "best_iter": 189,
+              "threshold": -0.00427616582614627,
+              "n_features": 38,
+              "test_start": "2026-01-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    },
+    "month": {
+      "folds": [
+        {
+          "fold": "2026-12",
+          "train_start": "2017-11-06 00:00:00",
+          "train_end": "2025-11-30 00:00:00",
+          "valid_start": "2025-12-01 00:00:00",
+          "valid_end": "2026-11-30 00:00:00",
+          "test_start": "2026-12-01 00:00:00",
+          "test_end": "2026-12-31 00:00:00",
+          "sides": {
+            "long": {
+              "dir": "schemes/month/2026_12/long",
+              "alpha": 0.25,
+              "best_iter": 264,
+              "threshold": -3.716055157896103e-06,
+              "n_features": 38,
+              "test_start": "2026-12-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            },
+            "short": {
+              "dir": "schemes/month/2026_12/short",
+              "alpha": 0.75,
+              "best_iter": 386,
+              "threshold": -0.0040660994378174855,
+              "n_features": 37,
+              "test_start": "2026-12-01 00:00:00",
+              "test_end": "2026-12-31 00:00:00"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

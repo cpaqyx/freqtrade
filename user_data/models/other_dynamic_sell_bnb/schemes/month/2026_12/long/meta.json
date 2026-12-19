@@ -1,0 +1,28 @@
+{
+  "scheme": "month",
+  "fold": "2026-12",
+  "side": "long",
+  "symbol": "BNBUSDT",
+  "alpha": 0.25,
+  "best_iter": 264,
+  "threshold": -3.716055157896103e-06,
+  "n_features": 38,
+  "n_train": 2937,
+  "n_valid": 365,
+  "valid_rank_ic": 0.2352941628852379,
+  "train_start": "2017-11-06 00:00:00",
+  "train_end": "2025-11-30 00:00:00",
+  "valid_start": "2025-12-01 00:00:00",
+  "valid_end": "2026-11-30 00:00:00",
+  "test_start": "2026-12-01 00:00:00",
+  "test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "75bd7c6c50087569867388bece054a94cb8395345b67ee61a2ad41488a9ad6fb"
+  },
+  "source_version": "bnbusdt_month_fold202612_20261209_202612181512_9ec649c7",
+  "source_git_commit": "9ec649c7",
+  "source_dir": "E:\\git\\qlib\\.qlib\\other\\bnb\\freqtrade_export\\bnbusdt_month_fold202612_20261209_202612181512_9ec649c7"
+}

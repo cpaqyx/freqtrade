@@ -1,0 +1,28 @@
+{
+  "scheme": "quarter_v6",
+  "fold": "2026-Q4",
+  "side": "short",
+  "symbol": "ETHUSDT",
+  "alpha": 0.25,
+  "best_iter": 994,
+  "threshold": -0.0005922508836080551,
+  "n_features": 36,
+  "n_train": 3143,
+  "n_valid": 183,
+  "valid_rank_ic": 0.37171719940786235,
+  "train_start": "2017-08-17 00:00:00",
+  "train_end": "2026-03-31 00:00:00",
+  "valid_start": "2026-04-01 00:00:00",
+  "valid_end": "2026-09-30 00:00:00",
+  "test_start": "2026-10-01 00:00:00",
+  "test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "74aec9abe26c8bdbbf1c5c52f4878599f27ba6d6d5e99a2b90b6b533f72f8e54"
+  },
+  "source_version": "ethusdt_quarter_v6_fold2026q4_20261209_202612181511_9ec649c7",
+  "source_git_commit": "9ec649c7",
+  "source_dir": "E:\\git\\qlib\\.qlib\\other\\eth\\freqtrade_export\\ethusdt_quarter_v6_fold2026q4_20261209_202612181511_9ec649c7"
+}
