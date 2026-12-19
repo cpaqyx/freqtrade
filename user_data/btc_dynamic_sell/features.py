@@ -239,13 +239,23 @@ def compute_aux_features(index: pd.DatetimeIndex, funding_csv: str | Path,
     add("fear_greed_shock_days", ds)
     add("fear_greed_shock_decay", (0.5 - fgs).clip(lower=0) * np.exp(-ds / 5.0))
     out = pd.DataFrame(feats, index=idx_day)
+    out.attrs["funding"] = 17
+    out.attrs["fear_greed"] = int(out.shape[1] - 17)
     return out.replace([np.inf, -np.inf], np.nan)
 
 
 def compute_all_features(ohlcv: pd.DataFrame, funding_csv: str | Path,
                          fear_greed_csv: str | Path) -> pd.DataFrame:
-    """返回与 qlib talib_selected + crypto(资金费/恐慌指数) 对应的全部 113 列（含索引日期对齐）。"""
+    """返回与 qlib talib_selected + crypto(资金费/恐慌指数) 对应的全部 112 列（含索引日期对齐）。"""
     talib_df = compute_talib_selected(ohlcv)
     aux = compute_aux_features(ohlcv.index, funding_csv, fear_greed_csv)
+    funding_n = int(aux.attrs.get("funding", 0))
+    fg_n = int(aux.attrs.get("fear_greed", 0))
     aux.index = talib_df.index
-    return pd.concat([talib_df, aux], axis=1)
+    out = pd.concat([talib_df, aux], axis=1)
+    out.attrs["group_counts"] = {
+        "talib": int(talib_df.shape[1]),
+        "funding": funding_n,
+        "fear_greed": fg_n,
+    }
+    return out

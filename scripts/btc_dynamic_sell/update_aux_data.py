@@ -19,7 +19,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from user_data.btc_dynamic_sell.live_data import update_aux_data  # noqa: E402
+from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
+    format_aux_status_lines,
+    update_aux_data,
+)
 
 
 def main():
@@ -28,8 +31,12 @@ def main():
     ap.add_argument("--proxy", default=None)
     ap.add_argument("--start", default="2019-09-01")
     args = ap.parse_args()
-    status = update_aux_data(args.out_dir, args.proxy)
-    print(status)
+    status = update_aux_data(args.out_dir, args.proxy, force=True)
+    for line in format_aux_status_lines(status):
+        print(line)
+    if status.get("errors"):
+        print("errors:", status["errors"])
+    raise SystemExit(0 if status.get("ok") else 1)
 
 
 if __name__ == "__main__":

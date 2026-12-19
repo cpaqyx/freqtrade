@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from user_data.btc_dynamic_sell.live_data import resolve_proxy, update_aux_data  # noqa: E402
+from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
+    format_aux_status_lines,
+    resolve_proxy,
+    update_aux_data,
+)
 
 
 def main():
@@ -35,15 +39,9 @@ def main():
     if proxy:
         proxy = None if proxy.lower() in ("", "none", "off") else proxy
 
-    status = update_aux_data(ROOT / "user_data/data_btc_live", proxy)
-    fr = status.get("funding_rate") or {}
-    fg = status.get("fear_greed") or {}
-    if fr:
-        print(f"funding_rate: {fr.get('rows')} rows, {fr.get('first')} ~ {fr.get('last')} "
-              f"(+{fr.get('new_rows')})")
-    if fg:
-        print(f"fear_greed: {fg.get('rows')} rows, {fg.get('first')} ~ {fg.get('last')} "
-              f"(+{fg.get('new_rows')})")
+    status = update_aux_data(ROOT / "user_data/data_btc_live", proxy, force=True)
+    for line in format_aux_status_lines(status):
+        print(line)
     if status.get("errors"):
         print("errors:", status["errors"], file=sys.stderr)
 

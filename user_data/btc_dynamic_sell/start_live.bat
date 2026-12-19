@@ -25,7 +25,7 @@ if not exist "user_data\models\btc_dynamic_sell_btc\registry.json" (
 echo ========================================
 echo 启动 BtcDynamicSell 实盘
 echo 配置: %CFG%
-echo 说明: 策略内部已开启辅助数据自动刷新（启动同步 + 每15分钟 + 每天UTC0后）
+echo 说明: 策略内部已开启辅助数据自动刷新（启动同步 + 每15分钟检查，数据到期才请求）
 echo       API: http://127.0.0.1:8086
 echo ========================================
 echo.

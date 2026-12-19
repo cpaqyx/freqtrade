@@ -98,5 +98,32 @@
   "https_proxy": "http://127.0.0.1:7890",
   "btc_auto_update": true,
   "btc_update_interval_sec": 900,
-  "btc_update_proxy": "http://127.0.0.1:7890"
+  "btc_update_proxy": "http://127.0.0.1:7890",
+  "btc_entry_gate": true,
+  "btc_entry_gate_max_hours": 2,
+  "btc_entry_gate_max_deviation": 0.02,
+  "btc_account_log_interval_sec": 3600,
+  "btc_alert": {
+    "enabled": true,
+    "feishu_webhook": "https://open.feishu.cn/open-apis/bot/v2/hook/ba648e90-ff95-439c-96c2-1e74d766cc9e",
+    "feishu_proxy": "none",
+    "email": {
+      "enabled": true,
+      "smtp_host": "smtp.aliyun.com",
+      "smtp_port": 465,
+      "use_ssl": true,
+      "username": "cpaqyx@aliyun.com",
+      "password": "ENV:BTC_ALERT_EMAIL_PASSWORD",
+      "sender": "cpaqyx@aliyun.com",
+      "recipients": [
+        "cpaqyx@gmail.com"
+      ]
+    },
+    "network_stall_hours": 4,
+    "probe_interval_sec": 300,
+    "private_probe_interval_sec": 900,
+    "order_error_threshold_count": 3,
+    "order_error_threshold_sec": 300,
+    "repeat_interval_hours": 4
+  }
 }

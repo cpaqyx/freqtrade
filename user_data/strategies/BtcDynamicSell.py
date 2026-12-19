@@ -19,22 +19,34 @@
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from freqtrade.enums import RunMode
+from freqtrade.persistence import Order, Trade
 from freqtrade.strategy import BooleanParameter, DecimalParameter, IStrategy, IntParameter
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from user_data.btc_dynamic_sell.alerting import AlertManager, AlertWatcher  # noqa: E402
+from user_data.btc_dynamic_sell.entry_gate import evaluate_entry_gate  # noqa: E402
 from user_data.btc_dynamic_sell.exits import exit_decision  # noqa: E402
 from user_data.btc_dynamic_sell.features import compute_all_features  # noqa: E402
-from user_data.btc_dynamic_sell.live_data import AuxDataUpdater, resolve_proxy  # noqa: E402
+from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
+    AuxDataUpdater,
+    bj_now_str,
+    format_aux_status_lines,
+    resolve_proxy,
+)
 from user_data.btc_dynamic_sell.models import ModelStore, fold_for_date  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -114,6 +126,24 @@ class BtcDynamicSell(IStrategy):
         self._aux_updater: AuxDataUpdater | None = None
         self._aux_updater_ready = False
 
+        # ---- 日志/告警/入场闸门运行时状态 ----
+        self._cfg = config
+        self._state_path = self._funding_csv.parent / "live_state.json"
+        self._alert: AlertManager | None = None
+        self._watcher: AlertWatcher | None = None
+        self._alert_ready = False
+        self._data_snapshot: dict | None = None
+        self._last_data_log_ts = 0.0
+        self._last_signal_key: str | None = None
+        self._last_account_log_ts = 0.0
+        self._account_interval = float(config.get("btc_account_log_interval_sec", 3600))
+        self._entry_gate = bool(config.get("btc_entry_gate", True))
+        self._gate_max_hours = float(config.get("btc_entry_gate_max_hours", 2.0))
+        self._gate_max_deviation = float(config.get("btc_entry_gate_max_deviation", 0.02))
+        self._gate_log_last: tuple[str | None, float] = (None, 0.0)
+        self._day_open_cache: tuple[str, float] | None = None
+        self._day_open_last_try: tuple[str, float] | None = None
+
     # ------------------------------------------------------------------ 实盘数据自动刷新
     def _ensure_live_updater(self) -> None:
         if self._aux_updater_ready or not self._auto_update:
@@ -121,15 +151,99 @@ class BtcDynamicSell(IStrategy):
         self._aux_updater_ready = True
         data_dir = self._funding_csv.parent
         updater = AuxDataUpdater(data_dir, proxy=self._update_proxy,
-                                 interval_sec=self._update_interval)
+                                 interval_sec=self._update_interval,
+                                 on_status=self._on_aux_status)
+        self._aux_updater = updater
         try:
-            status = updater.sync_once()
+            status = updater.sync_once(force=True)
             if status is not None:
                 logger.info("BtcDynamicSell 启动时辅助数据同步刷新完成: ok=%s", status.get("ok"))
         except Exception as exc:
             logger.warning("BtcDynamicSell 启动时辅助数据刷新失败，将后台重试: %s", exc)
         updater.start()
-        self._aux_updater = updater
+
+    def _ensure_alerting(self) -> None:
+        """实盘/dry-run 进程内启动告警模块与连通性监控（幂等）。"""
+        if self._alert_ready or self._is_backtest():
+            return
+        self._alert_ready = True
+        try:
+            self._alert = AlertManager(self._cfg)
+            self._watcher = AlertWatcher(self._alert, self._cfg)
+            self._watcher.install_log_capture()
+            self._watcher.start()
+        except Exception as exc:
+            logger.warning("告警模块初始化失败（不影响交易）: %s", exc)
+
+    def _on_aux_status(self, status: dict) -> None:
+        """辅助数据检查/更新回调（后台线程）：输出完整 [DATA] 报告。"""
+        if self._is_backtest() or self._data_snapshot is None:
+            return
+        if time.time() - self._last_data_log_ts < 30:
+            return
+        self._log_data_report(status=status, trigger="数据定时检查")
+
+    def _log_data_report(self, status: dict | None = None, trigger: str = "") -> None:
+        snap = self._data_snapshot
+        self._last_data_log_ts = time.time()
+        if status is None and self._aux_updater is not None:
+            status = self._aux_updater.last_status
+        logger.info("[DATA] ===== 数据就绪报告 %s（%s）=====", bj_now_str(), trigger or "定时")
+        if snap:
+            logger.info(
+                "[DATA] 日线K线: 最新已收盘 %s UTC close=%.2f；当前 %s UTC 进行中（实时未收盘K线不入数据帧，由实时价跟踪）",
+                snap["last_closed"], snap["last_close"], snap["forming"],
+            )
+            logger.info(
+                "[DATA] TA-Lib 指标: %d 列已就绪（%s，末行日期 %s UTC）",
+                snap.get("n_talib", 0), snap.get("feature_state", ""), snap["last_closed"],
+            )
+        else:
+            logger.info("[DATA] 日线K线/TA-Lib: 等待首次特征计算")
+        if status:
+            for line in format_aux_status_lines(status):
+                logger.info("[DATA] %s", line)
+        else:
+            logger.info("[DATA] 辅助数据(资金费/恐贪): 尚未执行检查")
+        logger.info("[DATA] kotecharts 链上数据 / Coin Metrics: 未启用（本策略不使用）")
+        if snap:
+            g = snap.get("groups") or {}
+            logger.info(
+                "[DATA] 派生特征: %d 列已全部计算完成（TA-Lib %d + 资金费 %d + 恐慌贪婪 %d）；"
+                "模型特征数: long=%s / short=%s；状态=%s",
+                snap.get("n_features", 0), g.get("talib", 0), g.get("funding", 0),
+                g.get("fear_greed", 0), snap.get("feat_long", "-"),
+                snap.get("feat_short", "-"), snap.get("feature_state", ""),
+            )
+        else:
+            logger.info("[DATA] 派生特征: 等待首次特征计算")
+
+        if self._alert is not None and status:
+            if not status.get("ok"):
+                errs = "; ".join(status.get("errors") or [])
+                self._alert.notify(
+                    "aux_update_error",
+                    "辅助数据更新失败",
+                    f"资金费率/恐慌贪婪数据更新失败，策略将沿用旧数据并自动重试。\n错误: {errs}",
+                )
+            else:
+                self._alert.resolve(
+                    "aux_update_error",
+                    "辅助数据更新已恢复",
+                    "资金费率/恐慌贪婪数据已恢复正常更新。",
+                )
+
+    def _model_feature_counts(self) -> dict:
+        try:
+            if self._model_mode == "live":
+                fe = self._store.live_entry
+                return {
+                    "long": len(self._store.get_side_model(fe["sides"]["long"]["dir"], "long").features),
+                    "short": len(self._store.get_side_model(fe["sides"]["short"]["dir"], "short").features),
+                }
+        except Exception:
+            pass
+        return {"long": "-", "short": "-"}
 
     @staticmethod
     def _file_sig(path: Path) -> tuple[int, int]:
@@ -174,8 +288,10 @@ class BtcDynamicSell(IStrategy):
 
     def populate_indicators(self, dataframe: pd.DataFrame, metadata: dict) -> pd.DataFrame:
         pair = metadata["pair"]
-        if self._is_live_mode():
+        live = self._is_live_mode()
+        if live:
             self._ensure_live_updater()
+            self._ensure_alerting()
         df = dataframe.copy()
         cache_key = (
             pair, len(df), str(df["date"].iloc[0]), str(df["date"].iloc[-1]),
@@ -184,6 +300,7 @@ class BtcDynamicSell(IStrategy):
             str(self._fear_greed_csv), self._file_sig(self._fear_greed_csv),
         )
         cached = _FEATURE_CACHE.get(cache_key)
+        cache_hit = cached is not None
         if cached is None:
             dates_utc = pd.to_datetime(df["date"], utc=True)
             ohlcv = df[["open", "high", "low", "close", "volume"]].copy()
@@ -196,6 +313,9 @@ class BtcDynamicSell(IStrategy):
                 "scores": scores,
                 "close": df["close"].to_numpy(dtype=float),
                 "dates_naive": dates_utc.dt.tz_convert(None).to_numpy(),
+                "groups": dict(features.attrs.get("group_counts") or {}),
+                "n_features": int(features.shape[1]),
+                "model_feats": self._model_feature_counts(),
             }
             if len(_FEATURE_CACHE) > 6:
                 _FEATURE_CACHE.clear()
@@ -237,11 +357,32 @@ class BtcDynamicSell(IStrategy):
         df.loc[df["enter_long"] == 1, "enter_tag"] = "qlib_long"
         df.loc[df["enter_short"] == 1, "enter_tag"] = "qlib_short"
 
-        if self._is_live_mode() and len(df) >= 2:
-            # 实盘/dry-run：freqtrade 不会像回测那样把信号后移一根 K 线。
-            # 最新一行是刚开盘的未完成 K 线，信号应取上一根已收盘 K 线（T 日收盘）的结论。
-            for col in ("enter_long", "enter_short", "enter_tag"):
-                df.iloc[-1, df.columns.get_loc(col)] = df[col].iloc[-2]
+        # 说明：freqtrade 实时/仿真数据默认丢弃当前未完成的日线（ohlcv_partial_candle=True），
+        # 数据末行即“最新已收盘 K 线 T”；enter_long/enter_short 直接写在 T 行，freqtrade 在
+        # T+1 当日即按该信号入场（与回测内部 shift(1) 语义一致），因此这里不能额外再移位。
+
+        if live:
+            dates_n = pd.to_datetime(df["date"], utc=True).dt.tz_convert(None)
+            last_idx = len(df) - 1
+            last_date = dates_n.iloc[last_idx]
+            self._data_snapshot = {
+                "pair": pair,
+                "last_closed": last_date.strftime("%Y-%m-%d"),
+                "last_close": float(df["close"].iloc[last_idx]),
+                "forming": (last_date + pd.Timedelta(days=1)).strftime("%Y-%m-%d"),
+                "feature_state": "缓存命中" if cache_hit else "已重算",
+                "n_talib": int((cached.get("groups") or {}).get("talib", 0)),
+                "n_features": int(cached.get("n_features", 0)),
+                "groups": cached.get("groups") or {},
+                "feat_long": (cached.get("model_feats") or {}).get("long", "-"),
+                "feat_short": (cached.get("model_feats") or {}).get("short", "-"),
+            }
+            if (not cache_hit) or (time.time() - self._last_data_log_ts >= 900):
+                if time.time() - self._last_data_log_ts >= 30:
+                    self._log_data_report(
+                        trigger="新K线/数据变化" if not cache_hit else "定时"
+                    )
+            self._maybe_log_signal(df, pair, dates_n)
 
         ma_period = int(self.ma_period.value)
         self._bt_data[pair] = {
@@ -295,16 +436,50 @@ class BtcDynamicSell(IStrategy):
         data = self._bt_data.get(pair)
         if data is None:
             return None
-        e = data["date_to_idx"].get(_naive_utc(trade.open_date_utc))
-        k = data["date_to_idx"].get(_naive_utc(current_time))
-        if e is None or k is None or e < 1 or k < e:
+        if self._is_backtest():
+            e = data["date_to_idx"].get(_naive_utc(trade.open_date_utc))
+            k = data["date_to_idx"].get(_naive_utc(current_time))
+            if e is None or k is None or e < 1 or k < e:
+                return None
+            try:
+                return exit_decision(
+                    data, e, k, bool(trade.is_short), self._stop_params(), True,
+                    cur_rate=None, entry_price=float(trade.open_rate))
+            except (ValueError, ZeroDivisionError):
+                return None
+        # 实盘/dry-run：数据帧只含已收盘日线（当前未收盘 K 线被交易所层丢弃），
+        # 需要把“今日”合成为虚拟 K 线（开盘=今日 UTC 开盘价，高/低含当前实时价）参与止损判定。
+        idx_map = data.get("date_to_idx") or {}
+        cur_day = _naive_utc(current_time)
+        open_day = _naive_utc(trade.open_date_utc)
+        cur = float(current_rate) if current_rate is not None else None
+        if cur is None:
             return None
-        backtest = self._is_backtest()
+        k = idx_map.get(cur_day)
+        work = data
+        if k is None:
+            k = len(data["open"])
+            base_open = self._today_open(pair, cur_day.date())
+            base_open = float(base_open) if base_open else cur
+            work = {
+                "open": np.append(data["open"], base_open),
+                "high": np.append(data["high"], max(base_open, cur)),
+                "low": np.append(data["low"], min(base_open, cur)),
+                "close": np.append(data["close"], cur),
+                "ma": np.append(data["ma"], np.nan),
+            }
+        e = idx_map.get(open_day)
+        if e is None:
+            if open_day == cur_day:
+                e = k
+            else:
+                return None
+        if e < 1 or k < e:
+            return None
         try:
             return exit_decision(
-                data, e, k, bool(trade.is_short), self._stop_params(), backtest,
-                cur_rate=None if backtest else current_rate,
-                entry_price=float(trade.open_rate))
+                work, e, k, bool(trade.is_short), self._stop_params(), False,
+                cur_rate=cur, entry_price=float(trade.open_rate))
         except (ValueError, ZeroDivisionError):
             return None
 
@@ -320,3 +495,369 @@ class BtcDynamicSell(IStrategy):
         if plan is not None and plan[0] == exit_tag:
             return float(plan[1])
         return proposed_rate
+
+    # ------------------------------------------------------------------ 日志：信号 / 账户 / 成交
+    def _maybe_log_signal(self, df: pd.DataFrame, pair: str, dates_n: pd.Series) -> None:
+        if len(df) < 2:
+            return
+        try:
+            t = len(df) - 1  # 最新已收盘 K 线（T 日）
+            row = df.iloc[t]
+            sig_day = dates_n.iloc[t].strftime("%Y-%m-%d")
+            eff_day = (dates_n.iloc[t] + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+            open_trades = Trade.get_trades_proxy(is_open=True)
+            pos_txt = "无"
+            if open_trades:
+                tr = open_trades[0]
+                pos_txt = (
+                    f"{'空头' if tr.is_short else '多头'} {tr.pair} 数量={float(tr.amount):.6f} "
+                    f"开仓价={float(tr.open_rate):.2f} "
+                    f"开仓时间={bj_now_str(tr.open_date_utc, '%Y-%m-%d %H:%M 北京')}"
+                )
+            key = f"{pair}|{sig_day}|{eff_day}|{pos_txt}"
+            if key == self._last_signal_key:
+                return
+            self._last_signal_key = key
+
+            off = float(self.threshold_offset.value)
+            s_l = float(row["score_long"])
+            t_l = float(row["threshold_long"]) + off
+            s_s = float(row["score_short"])
+            t_s = float(row["threshold_short"]) + off
+            tr_val = float(row["trend"])
+            ent_l = int(row["enter_long"]) == 1
+            ent_s = int(row["enter_short"]) == 1
+            use_tr = bool(self.use_trend_filter.value)
+            l_trend_ok = (tr_val > 0) if use_tr else True
+            s_trend_ok = (tr_val < 0) if use_tr else True
+
+            def side_line(name: str, s: float, th: float, trend_ok: bool, enter: bool) -> str:
+                if s >= th:
+                    st_txt = f"score 达标(高于门槛 {s - th:.6f})"
+                else:
+                    st_txt = f"score 未达(低于门槛 {th - s:.6f})"
+                req = "> 0" if name == "多头" else "< 0"
+                if use_tr:
+                    tr_txt = "满足" if trend_ok else "不满足"
+                else:
+                    tr_txt = "未启用趋势过滤"
+                return (
+                    f"{name}: score={s:.6f} vs 门槛={th:.6f}(含偏移 {off:+.4f}) → {st_txt}；"
+                    f"trend={tr_val:.6f} (需 {req}，{tr_txt}) → 信号={'有' if enter else '无'}"
+                )
+
+            logger.info("[SIGNAL] ===== 日线信号检查 %s =====", bj_now_str())
+            logger.info(
+                "[SIGNAL] 交易对=%s 信号日 %s 收盘 → 生效日 %s（T+1 开盘入场）| 当前持仓: %s",
+                pair, sig_day, eff_day, pos_txt,
+            )
+            logger.info("[SIGNAL] %s", side_line("多头", s_l, t_l, l_trend_ok, ent_l))
+            logger.info("[SIGNAL] %s", side_line("空头", s_s, t_s, s_trend_ok, ent_s))
+            if open_trades:
+                if ent_l or ent_s:
+                    logger.info(
+                        "[SIGNAL] 结论: 信号满足但当前已持仓，按单仓规则忽略新信号；"
+                        "持仓继续按动态止损规则管理"
+                    )
+                else:
+                    logger.info(
+                        "[SIGNAL] 结论: 未达到入场条件；当前持仓继续按动态止损规则管理，本次跳过"
+                    )
+            elif ent_l or ent_s:
+                logger.info(
+                    "[SIGNAL] 结论: 达到入场条件 → %s；将尝试建仓（入场闸门: 开盘+%.1f小时 且/或 "
+                    "有利方向偏离 >= %.1f%% 则放弃当日建仓；今日已平仓则不受限）",
+                    "多头(做多)" if ent_l else "空头(做空)",
+                    self._gate_max_hours, self._gate_max_deviation * 100,
+                )
+            else:
+                logger.info("[SIGNAL] 结论: 未达到入场条件，本次跳过（不下单）")
+        except Exception:
+            logger.exception("[SIGNAL] 输出信号日志失败")
+
+    def bot_loop_start(self, current_time: datetime, **kwargs) -> None:
+        if self._is_backtest():
+            return
+        now_ts = time.time()
+        if self._last_account_log_ts == 0 or now_ts - self._last_account_log_ts >= self._account_interval:
+            self._last_account_log_ts = now_ts
+            self._log_account(trigger="每小时定时")
+
+    def _log_account(self, trigger: str = "定时") -> None:
+        try:
+            w = self.wallets
+            if w is None:
+                return
+            try:
+                # Wallets.update 内部有 1 小时节流：未超过 1 小时不会请求交易所
+                w.update()
+            except Exception as exc:
+                logger.warning("[ACCOUNT] 钱包刷新失败，使用内存缓存: %s", exc)
+            stake = str(self._cfg.get("stake_currency", "USDT"))
+            free = float(w.get_free(stake))
+            used = float(w.get_used(stake))
+            total = float(w.get_total(stake))
+            others = []
+            for cur, bal in (w.get_all_balances() or {}).items():
+                if cur == stake:
+                    continue
+                tot = float(getattr(bal, "total", 0.0) or 0.0)
+                if abs(tot) > 1e-8:
+                    others.append(f"{cur} total={tot:.6f}")
+            positions = w.get_all_positions() or {}
+            try:
+                open_trades = Trade.get_trades_proxy(is_open=True)
+            except Exception:
+                open_trades = []
+            try:
+                open_orders = Order.get_open_orders()
+            except Exception:
+                open_orders = []
+            logger.info("[ACCOUNT] ===== 账户与持仓 %s（%s）=====", bj_now_str(), trigger)
+            logger.info(
+                "[ACCOUNT] 余额: %s 可用=%.4f 占用=%.4f 总额=%.4f；其他币种: %s；挂单数=%d",
+                stake, free, used, total, ", ".join(others) if others else "无", len(open_orders),
+            )
+            if not open_trades:
+                logger.info("[ACCOUNT] 当前持仓: 无（交易所仓位记录=%d）", len(positions))
+                return
+            for tr in open_trades:
+                pos = positions.get(tr.pair)
+                upnl = float(getattr(pos, "unrealized_pnl", 0.0) or 0.0) if pos else 0.0
+                liq = getattr(tr, "liquidation_price", None)
+                liq_txt = f"{float(liq):.2f}" if liq else "-"
+                logger.info(
+                    "[ACCOUNT] 持仓 %s %s 数量=%.6f 开仓价=%.2f 杠杆=%sx 未实现盈亏=%.2f USDT "
+                    "强平价=%s 开仓时间=%s 策略=%s",
+                    tr.pair, "空头" if tr.is_short else "多头", float(tr.amount),
+                    float(tr.open_rate), tr.leverage, upnl, liq_txt,
+                    bj_now_str(tr.open_date_utc, "%Y-%m-%d %H:%M 北京"), tr.strategy,
+                )
+            open_pairs = {t.pair for t in open_trades}
+            for sym, p in positions.items():
+                if sym in open_pairs:
+                    continue
+                logger.info(
+                    "[ACCOUNT] 交易所额外仓位 %s side=%s 数量=%.6f 未实现盈亏=%.2f",
+                    p.symbol, p.side, float(p.position), float(p.unrealized_pnl or 0.0),
+                )
+        except Exception:
+            logger.exception("[ACCOUNT] 输出账户信息失败")
+
+    def order_filled(self, pair: str, trade, order, current_time: datetime, **kwargs) -> None:
+        if self._is_backtest():
+            return
+        try:
+            self._log_trade_filled(pair, trade, order, current_time)
+        except Exception:
+            logger.exception("[TRADE] 记录成交日志失败")
+        try:
+            if self._watcher is not None:
+                self._watcher.on_order_success()
+        except Exception:
+            pass
+
+    def _log_trade_filled(self, pair: str, trade, order, current_time: datetime) -> None:
+        is_entry = order.ft_order_side == trade.entry_side
+        is_short = bool(trade.is_short)
+        if is_entry:
+            action = "开空" if is_short else "开多"
+        else:
+            action = "平空" if is_short else "平多"
+            try:
+                self._record_exit_date(current_time)
+            except Exception as exc:
+                logger.warning("[GATE] 记录平仓日期失败: %s", exc)
+        amount = float(order.filled or order.safe_filled or 0.0)
+        price = float(order.safe_price or 0.0)
+        notional = float(order.safe_cost or 0.0) or amount * price
+        fee_abs = float(order.ft_fee_base or 0.0)
+        fee_stake = fee_abs * price if fee_abs else 0.0
+        if is_entry:
+            fee_cost = getattr(trade, "fee_open_cost", None)
+            reason = trade.enter_tag or order.ft_order_tag or "-"
+        else:
+            fee_cost = getattr(trade, "fee_close_cost", None)
+            reason = trade.exit_reason or order.ft_order_tag or "-"
+        if fee_cost is not None:
+            fee_stake = float(fee_cost)
+        pnl = getattr(trade, "close_profit_abs", None) if not is_entry else None
+        pnl_pct = getattr(trade, "close_profit", None) if not is_entry else None
+        logger.info("[TRADE] ===== 成交回报 %s =====", bj_now_str())
+        if is_entry:
+            logger.info(
+                "[TRADE] %s %s 数量=%.6f 成交价=%.2f 名义金额=%.2f USDT 杠杆=%sx "
+                "手续费=%.4f USDT 订单类型=%s 原因=%s",
+                action, pair, amount, price, notional, trade.leverage, fee_stake,
+                order.order_type or "-", reason,
+            )
+        else:
+            pnl_txt = f"{float(pnl):+.2f} USDT" if pnl is not None else "-"
+            pct_txt = f" ({float(pnl_pct) * 100:+.2f}%)" if pnl_pct is not None else ""
+            logger.info(
+                "[TRADE] %s %s 数量=%.6f 成交价=%.2f 名义金额=%.2f USDT 杠杆=%sx "
+                "手续费=%.4f USDT 原因=%s 已实现盈亏=%s%s",
+                action, pair, amount, price, notional, trade.leverage, fee_stake,
+                reason, pnl_txt, pct_txt,
+            )
+        self._log_account(trigger="成交后")
+        self._last_account_log_ts = time.time()
+
+    # ------------------------------------------------------------------ 实盘状态与入场闸门
+    def _load_live_state(self) -> dict:
+        try:
+            if self._state_path.exists():
+                data = json.loads(self._state_path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+        except Exception as exc:
+            logger.warning("[GATE] 读取状态文件失败（按空状态处理）: %s", exc)
+        return {}
+
+    def _save_live_state(self, state: dict) -> None:
+        try:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._state_path.with_name(self._state_path.name + ".tmp")
+            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._state_path)
+        except Exception as exc:
+            logger.warning("[GATE] 写入状态文件失败: %s", exc)
+
+    def _record_exit_date(self, now_utc: datetime) -> None:
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=timezone.utc)
+        day = now_utc.astimezone(timezone.utc).date().isoformat()
+        state = self._load_live_state()
+        dates = [str(d) for d in (state.get("exit_dates") or []) if str(d) != day]
+        dates.append(day)
+        state["exit_dates"] = dates[-10:]
+        state["last_exit_at_bj"] = bj_now_str(now_utc)
+        self._save_live_state(state)
+        logger.info(
+            "[GATE] 已记录今日(%s UTC)平仓，当日后续再入场不受 2小时/2%% 限制", day
+        )
+
+    def _today_open(self, pair: str, today) -> float | None:
+        """当日(UTC)日线开盘价：优先取数据帧；否则调用币安 1d klines 取未收盘K线的 open（按日缓存，失败 5 分钟后再试）。"""
+        data = self._bt_data.get(pair)
+        if data:
+            idx = (data.get("date_to_idx") or {}).get(pd.Timestamp(today))
+            if idx is not None:
+                try:
+                    return float(data["open"][idx])
+                except Exception:
+                    pass
+        key = f"{pair}|{today.isoformat()}"
+        if self._day_open_cache is not None and self._day_open_cache[0] == key:
+            return self._day_open_cache[1]
+        now_ts = time.time()
+        if (
+            self._day_open_last_try is not None
+            and self._day_open_last_try[0] == key
+            and now_ts - self._day_open_last_try[1] < 300
+        ):
+            return None
+        self._day_open_last_try = (key, now_ts)
+        try:
+            import requests
+
+            proxies = (
+                {"http": self._update_proxy, "https": self._update_proxy}
+                if self._update_proxy
+                else None
+            )
+            r = requests.get(
+                "https://fapi.binance.com/fapi/v1/klines",
+                params={"symbol": "BTCUSDT", "interval": "1d", "limit": 1},
+                timeout=8,
+                proxies=proxies,
+            )
+            r.raise_for_status()
+            rows = r.json()
+            if rows:
+                open_dt = datetime.fromtimestamp(
+                    int(rows[0][0]) / 1000.0, tz=timezone.utc
+                ).date()
+                if open_dt == today:
+                    px = float(rows[0][1])
+                    self._day_open_cache = (key, px)
+                    logger.info(
+                        "[GATE] 已获取今日(%s UTC) 日线开盘价 %.2f", today.isoformat(), px
+                    )
+                    return px
+        except Exception as exc:
+            logger.warning("[GATE] 获取今日开盘价失败（5 分钟后重试）: %s", exc)
+        return None
+
+    def _gate_log(self, key: str, msg: str) -> None:
+        now = time.time()
+        if self._gate_log_last[0] == key and now - self._gate_log_last[1] < 1800:
+            return
+        self._gate_log_last = (key, now)
+        logger.info("[GATE] %s", msg)
+
+    def confirm_trade_entry(self, pair: str, order_type: str, amount: float, rate: float,
+                            time_in_force: str, current_time: datetime,
+                            entry_tag: str | None, side: str, **kwargs) -> bool:
+        if self._is_backtest() or not self._entry_gate:
+            return True
+        try:
+            return self._check_entry_gate(pair, amount, rate, current_time, side)
+        except Exception as exc:
+            logger.warning("[GATE] 入场闸门判定异常，默认放行: %s", exc)
+            return True
+
+    def _check_entry_gate(self, pair: str, amount: float, rate: float,
+                          current_time: datetime, side: str) -> bool:
+        now = pd.Timestamp(current_time)
+        if now.tzinfo is None:
+            now = now.tz_localize("UTC")
+        else:
+            now = now.tz_convert("UTC")
+        now_utc = now.to_pydatetime()
+        today = now_utc.date()
+        today_str = today.isoformat()
+        state = self._load_live_state()
+        today_open = self._today_open(pair, today)
+        allow, action, reason = evaluate_entry_gate(
+            now_utc, rate, side, today_open, state,
+            max_hours=self._gate_max_hours, max_deviation=self._gate_max_deviation,
+        )
+        if allow:
+            if action == "allow_exit_today":
+                self._gate_log(
+                    f"exit-{today_str}",
+                    f"{bj_now_str(now_utc)} 放行 {side} {pair} 数量={amount:.6f} 价格={rate:.2f}：{reason}",
+                )
+            else:
+                self._gate_log(
+                    f"pass-{today_str}",
+                    f"{bj_now_str(now_utc)} 入场闸门通过 {side} {pair} 数量={amount:.6f} "
+                    f"价格={rate:.2f}（今日开盘={today_open if today_open else '未知'}，"
+                    f"限制 {self._gate_max_hours:g}小时 / {self._gate_max_deviation * 100:g}%）",
+                )
+            return True
+        if action == "abandon":
+            state["abandoned_date"] = today_str
+            state["abandoned_reason"] = reason
+            state["abandoned_at_bj"] = bj_now_str(now_utc)
+            self._save_live_state(state)
+            self._gate_log_last = (f"abandon-{today_str}", time.time())
+            logger.warning("[GATE] ===== 放弃当日首次建仓 %s =====", bj_now_str(now_utc))
+            logger.warning(
+                "[GATE] 交易对=%s 方向=%s 数量=%.6f 现价=%.2f 今日开盘=%s 原因: %s",
+                pair, side, amount, rate,
+                f"{today_open:.2f}" if today_open else "未知", reason,
+            )
+            logger.warning(
+                "[GATE] 已写入状态文件(%s)，今日(%s UTC)后续不再尝试首次建仓；"
+                "若今日发生平仓，后续再入场不受该限制",
+                self._state_path, today_str,
+            )
+            return False
+        # abandoned_before：此前已放弃当日首次建仓
+        self._gate_log(
+            f"abandoned-{today_str}",
+            f"{bj_now_str(now_utc)} 拒绝 {side} {pair} 数量={amount:.6f} 价格={rate:.2f}：{reason}",
+        )
+        return False

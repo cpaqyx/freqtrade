@@ -13,6 +13,9 @@
 | `user_data/btc_dynamic_sell/features.py` | s2 精选 TA-Lib 74 列 + s3 资金费 17 列 + 恐慌贪婪 21 列特征（与 qlib 逐值一致） |
 | `user_data/btc_dynamic_sell/models.py` | LightGBM 模型加载、RobustZScore 标准化、按折推理 |
 | `user_data/btc_dynamic_sell/exits.py` | qlib base 动态止损重放（MA6/±4% 初始止损 + 2% 棘轮 + 1% 追踪；开盘跳空/止损/数据末强平） |
+| `user_data/btc_dynamic_sell/entry_gate.py` | 入场闸门判定（UTC 00:00 后 2 小时 / 偏离当日开盘 2% 则放弃当日首次建仓，平仓后放行） |
+| `user_data/btc_dynamic_sell/alerting.py` | 飞书 + 阿里云邮箱告警队列、连通性/鉴权/交易错误监控（`btc_alert` 配置段） |
+| `user_data/btc_dynamic_sell/live_data.py` | 资金费率/恐慌贪婪到期增量刷新（数据到期才请求）与后台刷新线程 |
 | `user_data/models/btc_dynamic_sell_btc/` | 8 方案 151 折 × 2 方向 = 302 个 LightGBM 模型、`registry.json`（含 `live` 最新 annual 2026 折模型） |
 | `user_data/data_qlib/` | qlib 导出参考数据：OHLCV、资金费、恐慌贪婪、特征基准 CSV、策略交易/信号/折汇总参考 CSV |
 | `user_data/data_qlib_alignment/` | qlib 同源合成永续数据（与 qlib spot OHLCV 完全相同的 1d futures、1h mark、1h funding_rate），用于逐笔数值对齐 |
@@ -130,15 +133,31 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 - 代理：`ccxt_config` / `ccxt_async_config` 已配 `httpsProxy`/`wsProxy=http://127.0.0.1:7890`，异步请求 `aiohttp_trust_env=true`；如你的代理端口不同请改这两处。
 - 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折最新模型）；`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交。
 - freqtrade 自动平仓开关均关闭：`minimal_roi={"0":100}`、`stoploss=-0.99`、`trailing_stop=False`、`use_custom_stoploss=False`、`exit_profit_only=False`、`ignore_roi_if_entry_signal=False`、`position_adjustment_enable=False`，无 protections。
-- 信号时点：**实盘/dry-run 中策略会把上一根已收盘日线的信号复制到最新未完成日线行**，从而在 T+1 开盘入场（与回测内部 shift(1) 语义一致）。盘中未收盘时用最新价更新当日最高/最低判断止损；实际成交价/滑点/手续费/资金费与回测会有偏差。
+- 信号时点：**实盘/dry-run 实时数据默认不含未收盘 K 线**，数据帧末行就是最新已收盘日线 T；策略直接把信号写在 T 行，freqtrade 在下一交易日 T+1 开盘尝试入场，**不再对信号额外移位**（此前“把上一根信号复制到最新行”的写法会导致信号错到 T-1，已移除）。盘中 `custom_exit` 用最新实时价合成“当日虚拟 K 线”参与动态止损判定；实际成交价/滑点/手续费/资金费与回测会有偏差。
+- 入场闸门（`confirm_trade_entry`，配置 `btc_entry_gate=true`；单测见 `entry_gate.py`）：
+  - 当日首次建仓若距当日 UTC 00:00 已超过 `btc_entry_gate_max_hours`（默认 2 小时）→ 放弃当日建仓；
+  - 做多时现价 ≥ 今日 UTC 开盘价 × 1.02，或做空时现价 ≤ 开盘价 × 0.98（偏差阈值 `btc_entry_gate_max_deviation=0.02`，即偏离有利方向 2%）→ 放弃当日建仓；
+  - 一旦放弃，当日后续循环不再尝试；**若当日已有平仓记录（`exit_dates` 落在 `live_state.json`），则放行不受闸门限制**（平仓后仍可开新仓）；
+  - 闸门状态写入 `user_data/data_btc_live/live_state.json`（`abandoned_date` / `abandoned_reason` / `exit_dates` 最近 10 条）。
 - 辅助数据：策略读取 `user_data/data_btc_live/funding_rate_BTCUSDT.csv` 和 `fear_greed_index.csv`。
-  实盘配置已开启 `btc_auto_update=true`（默认，每 `btc_update_interval_sec=900` 秒增量刷新，
-  并在每天 UTC 00:01 之后强制做一次天维度刷新）；策略启动时会同步刷新一次，进程内后台线程持续刷新，
-  特征缓存键包含 CSV 的 mtime，数据刷新后下一轮循环自动重算。也可手动执行
-  `scripts/btc_dynamic_sell/update_live_data.py`（增量）或 `live_data_daemon.py` 独立守护；
-  更新状态写入 `user_data/data_btc_live/update_status.json`。
-- 实盘调用链路：`start_live.bat`（Windows）/ `user_data/btc_dynamic_sell/start_live.sh`（Linux）；
-  服务器部署与 systemd 步骤见 `user_data/btc_dynamic_sell/LINUX_DEPLOY.md`。
+  实盘配置已开启 `btc_auto_update=true`，后台线程每 `btc_update_interval_sec=900` 秒检查一次，但**数据到期才发请求**：
+  资金费率在“最后记录 + 8h + 10min 宽限”后才刷新；恐慌贪婪在“最后日期次日 00:10 UTC”后才刷新
+  （保证 UTC 00:00 后拿到新一天数据）；未到期仅读 CSV 并输出“本次跳过请求（已最新）”。
+  策略启动时会同步刷新一次；特征缓存键包含 CSV 的 mtime，数据刷新后下一轮循环自动重算。
+  也可手动执行 `scripts/btc_dynamic_sell/update_live_data.py`（增量，`--force` 强制请求）或 `live_data_daemon.py` 独立守护；
+  更新状态写入 `user_data/data_btc_live/update_status.json`。kotecharts 链上 / Coin Metrics 数据未接入。
+- 日志（时间戳统一北京时间，数据内容仍为 UTC；便于 grep 的分级前缀）：
+  - `[DATA]`：数据就绪报告（日线最新已收盘/当前进行中日期、TA-Lib 列数、资金费/恐贪最新值与下次到期时间、派生 112 列特征与模型特征数）；
+  - `[SIGNAL]`：每根已收盘日线的多/空 score vs 门槛、trend 过滤、结论（无信号/有信号）与信号日→生效日；
+  - `[GATE]`：入场闸门放行/拒绝（放弃当日建仓）原因；
+  - `[ACCOUNT]`：启动后每小时输出一次账户余额（可用/占用/总额、其他币种）与当前持仓（方向/数量/开仓价/杠杆/未实现盈亏/强平价）；
+  - `[TRADE]`：每次成交明细（开/平方向、数量、成交价、名义金额、手续费、原因、已实现盈亏）；
+  - `[ALERT]`：告警触发/恢复/发送结果。
+- 告警（配置段 `btc_alert`，示例见 `config_btc_dynamic_1d_live.example.json`）：
+  - 通道：飞书机器人 Webhook + 阿里云邮箱 SMTP SSL（`smtp.aliyun.com:465`，发件人/账号 `cpaqyx@aliyun.com`，收件人 `cpaqyx@gmail.com`）；邮件密码支持环境变量 `BTC_ALERT_EMAIL_PASSWORD` > 配置 `"ENV:VAR"` > 本地 `user_data/btc_dynamic_sell/.email_password`，**生产配置请用环境变量，勿把密码写进可提交文件**；
+  - 监控：每 300s 公有 ping、每 900s 私有 `fetch_balance`（`exchange.key/secret` 即使被 freqtrade 启动时从配置移除，也会从 `config_files` 回退读取）；连续 4 小时无任何成功通信 → `network_stall`；鉴权/签名/IP 白名单错误 → `auth_error` 立即告警；交易/余额错误 5 分钟内持续或连续 3 次 → `order_error`；辅助数据更新失败 → `aux_update_error`；告警恢复后发送恢复通知，同一 key 4 小时内不重复发送，飞书/邮件单通道失败按退避重试最多 20 次；
+  - 实盘调用链路：`start_live.bat`（Windows）/ `user_data/btc_dynamic_sell/start_live.sh`（Linux）；
+    服务器部署与 systemd 步骤见 `user_data/btc_dynamic_sell/LINUX_DEPLOY.md`。
 
 风险提示：
 1. 真实交易所手续费/资金费与回测 `fee=0.00035` 不同（实盘以交易所实际费率为准；可把 live 配置 fee 改成账户实际 taker 费率用于 dry-run 估算）。

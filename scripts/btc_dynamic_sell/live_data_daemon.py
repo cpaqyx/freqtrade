@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
 
 from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
     AuxDataUpdater,
+    format_aux_status_lines,
     resolve_proxy,
     update_aux_data,
 )
@@ -49,7 +50,7 @@ def main():
     proxy = _resolve_args(args)
 
     if args.once:
-        status = update_aux_data(args.data_dir, proxy)
+        status = update_aux_data(args.data_dir, proxy, force=True)
         print(json.dumps(status, ensure_ascii=False, indent=2))
         sys.exit(0 if status.get("ok") else 1)
 
@@ -60,10 +61,12 @@ def main():
     while True:
         try:
             status = updater.run_once()
-            print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
-                  f"ok={status.get('ok')} funding_last={(status.get('funding_rate') or {}).get('last')} "
-                  f"fear_greed_last={(status.get('fear_greed') or {}).get('last')} "
-                  f"errors={status.get('errors')}", flush=True)
+            for line in format_aux_status_lines(status):
+                print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
+                      f"{line}", flush=True)
+            if status.get("errors"):
+                print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
+                      f"errors={status.get('errors')}", flush=True)
         except Exception as exc:
             print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
                   f"更新异常: {exc}", flush=True)

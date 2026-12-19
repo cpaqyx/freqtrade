@@ -66,7 +66,16 @@ nano user_data/config_btc_dynamic_1d_live.json
 #   "exchange.secret": "<API_SECRET>"
 #   "btc_update_proxy" / "ccxt_config.httpsProxy" / "ccxt_async_config.httpsProxy" / "http_proxy" / "https_proxy": 服务器实际代理
 #   如需外部访问 API：api_server.listen_ip_address 改为 0.0.0.0（注意安全组/鉴权）
+#   告警段 btc_alert：飞书 webhook 已内置；阿里云邮箱 SMTP 为 smtp.aliyun.com:465 SSL，
+#   账号/发件人 cpaqyx@aliyun.com，收件人 cpaqyx@gmail.com；邮件密码不要写进提交文件，
+#   启动前 export BTC_ALERT_EMAIL_PASSWORD='授权码'（或写入 user_data/btc_dynamic_sell/.email_password 并 chmod 600）
 ```
+
+> 告警与监测：策略内置 `alerting.py`，每 300s 公有 ping、每 900s 私有 `fetch_balance`；
+> 连续 4 小时无法连通、API 鉴权/IP 白名单报错、余额/交易接口错误、辅助数据更新失败时，
+> 同时发飞书机器人和 `cpaqyx@gmail.com` 邮件；恢复后发送恢复通知。
+> 入场闸门：UTC 00:00 后超过 2 小时或价格偏离当日开盘不利方向 2% 则放弃当日首次建仓（当日已平仓则放行），
+> 状态保存在 `user_data/data_btc_live/live_state.json`。
 
 > 模型、策略、脚本、`user_data/data_btc_live` 之外的辅助数据都会在首次启动时自动拉取/生成：
 > 策略启动时会同步刷新资金费率/恐慌贪婪等辅助数据；若服务器首次没有 `user_data/data_btc_live/*.csv`，
@@ -90,7 +99,8 @@ cd /opt/git/freqtrade
 bash user_data/btc_dynamic_sell/start_dryrun.sh
 ```
 
-观察日志：应看到模型加载、`BTC 辅助数据已更新`、`freqtrade` 启动、API 监听 8086；
+观察日志：应看到模型加载、`[DATA]` 数据就绪报告、`[SIGNAL]` 信号检查、`[ACCOUNT]` 账户与持仓、
+`[ALERT] 通道初始化/连通性监控正常/私有接口探测正常`、`freqtrade` 启动、API 监听 8086；
 `curl -u admin:admin123 http://127.0.0.1:8086/api/v1/ping` 返回 `{"status":"pong"}`。
 按 `Ctrl+C` 结束 dry-run。
 
@@ -131,8 +141,8 @@ bash user_data/btc_dynamic_sell/start_webserver.sh
 
 - **实盘进程内置自动刷新线程**（`btc_auto_update=true`，默认开启）：
   - 启动时同步刷新一次资金费率、恐慌贪婪指数；
-  - 运行期间每 `btc_update_interval_sec`（默认 900 秒 = 15 分钟）增量刷新一次；
-  - 每天 **UTC 00:01 之后**额外执行一次天维度刷新（对应北京时间 08:01 之后）：新一个交易日的恐慌贪婪指数、资金费率补齐；
+  - 运行期间每 `btc_update_interval_sec`（默认 900 秒 = 15 分钟）检查一次，但**到期才真正请求**：
+    资金费率在“最后记录时间 + 8h + 10min”后刷新，恐慌贪婪指数在“最后日期次日 00:10 UTC”后刷新（UTC 00:00 后获取一次天维度数据），未到期仅读本地 CSV 并记录“跳过请求（已最新）”；
   - 策略读取 CSV 时会把文件 mtime 纳入特征缓存键，CSV 更新后下一轮循环自动重算信号/特征。
 - **独立守护脚本**（可选）：`scripts/btc_dynamic_sell/live_data_daemon.py`，逻辑同上。
 - **每日 UTC 00:10 定时更新行情/辅助数据**（可选，systemd timer `freqtrade-btc-data.timer`）：
@@ -142,7 +152,9 @@ bash user_data/btc_dynamic_sell/start_webserver.sh
 
 ## 7. 常见问题
 
-- **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/btc_live_data.log`、`user_data/data_btc_live/update_status.json`。
+- **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/btc_live_data.log`、`user_data/data_btc_live/update_status.json`；
+  连续 4 小时连不上代理/币安会收到飞书 + 邮件告警（`[ALERT]` 日志）。
+- **收不到告警邮件**：确认启动环境已提供 `BTC_ALERT_EMAIL_PASSWORD`（systemd 已配置 `EnvironmentFile=-/opt/git/freqtrade/user_data/btc_dynamic_sell/.env`，可写入一行 `BTC_ALERT_EMAIL_PASSWORD=<授权码>` 并 `chmod 600 .env`；前台启动可 `export`），并检查 `[ALERT]` 日志中的发送/重试结果。
 - **API key 权限/IP 白名单**：需开启合约交易权限，且服务器出口 IP 在 Binance API 白名单内。
 - **资金不足/最小下单量**：`tradable_balance_ratio=0.99` 预留手续费；初始资金需满足 Binance BTCUSDT 永续最小名义金额。
 - **`--dry-run` 与实盘数据库分离**：dry-run 默认使用 `tradesv3_btc_dynamic_dryrun.sqlite`，实盘使用 `tradesv3_btc_dynamic_live.sqlite`。
