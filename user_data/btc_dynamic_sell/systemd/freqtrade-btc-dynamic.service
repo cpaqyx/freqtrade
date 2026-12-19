@@ -9,6 +9,8 @@ Type=simple
 User=ubuntu
 Group=ubuntu
 WorkingDirectory=/opt/git/freqtrade
+# 确保日志目录存在（StandardOutput/StandardError append 依赖该目录）
+ExecStartPre=/bin/mkdir -p /opt/git/freqtrade/logs
 Environment=PYTHONUNBUFFERED=1
 # 告警邮件密码（阿里云邮箱授权码）；可在 .env 中写 BTC_ALERT_EMAIL_PASSWORD=... 并 chmod 600
 EnvironmentFile=-/opt/git/freqtrade/user_data/btc_dynamic_sell/.env

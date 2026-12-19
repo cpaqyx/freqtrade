@@ -14,6 +14,7 @@ import logging
 import os
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -23,6 +24,9 @@ import requests
 
 logger = logging.getLogger(__name__)
 
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_FUNDING_CSV = ROOT / "user_data" / "data_btc_live" / "funding_rate_BTCUSDT.csv"
+DEFAULT_FEAR_GREED_CSV = ROOT / "user_data" / "data_btc_live" / "fear_greed_index.csv"
 DEFAULT_FUNDING_START = "2019-09-01"
 BINANCE_FUNDING_URL = "https://fapi.binance.com/fapi/v1/fundingRate"
 FNG_URL = "https://api.alternative.me/fng/"
@@ -32,6 +36,138 @@ FUNDING_INTERVAL_HOURS = 8
 FUNDING_GRACE_MIN = 10
 FG_GRACE_MIN = 10
 BJ_TZ = timezone(timedelta(hours=8))
+
+
+def resolve_aux_paths(config: dict) -> tuple[Path, Path]:
+    """从 freqtrade 配置解析资金费/恐慌贪婪 CSV 路径（相对路径按仓库根目录解析）。"""
+    def _resolve(key: str, default: Path) -> Path:
+        raw = config.get(key)
+        if not raw:
+            return default
+        p = Path(str(raw))
+        return p if p.is_absolute() else ROOT / p
+
+    return (
+        _resolve("btc_funding_csv", DEFAULT_FUNDING_CSV),
+        _resolve("btc_fear_greed_csv", DEFAULT_FEAR_GREED_CSV),
+    )
+
+
+@contextmanager
+def _file_lock(lock_path: Path, timeout: float = 120.0):
+    """跨进程文件锁（POSIX flock / Windows msvcrt），防止多个更新者并发读写 CSV。"""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(lock_path, "a+b")
+    acquired = False
+    try:
+        try:
+            if f.tell() == 0 and os.path.getsize(lock_path) == 0:
+                f.write(b"0")
+                f.flush()
+        except OSError:
+            pass
+        if os.name == "nt":
+            import msvcrt
+
+            start = time.time()
+            while True:
+                try:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                except OSError:
+                    if time.time() - start >= timeout:
+                        raise TimeoutError(f"等待辅助数据文件锁超时({timeout:g}s): {lock_path}")
+                    time.sleep(0.2)
+        else:
+            import fcntl
+
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            acquired = True
+        yield
+    finally:
+        if acquired:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        f.close()
+
+
+def check_aux_freshness(funding_path: Path, fg_path: Path,
+                        now_utc: datetime | None = None,
+                        max_funding_age_hours: float = 24.0,
+                        max_fg_age_days: int = 2) -> tuple[bool, list[str]]:
+    """检查辅助数据是否过期；返回 (ok, 消息列表)。缺失或读取失败按不通过处理。"""
+    now = now_utc or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
+    msgs: list[str] = []
+    ok = True
+
+    try:
+        df = pd.read_csv(funding_path, usecols=["date"], dtype={"date": str})
+        last = str(df["date"].dropna().max()) if len(df) else ""
+    except Exception as exc:
+        last = ""
+        msgs.append(f"资金费率 {funding_path} 读取失败: {exc}")
+        ok = False
+    if not last:
+        if not msgs:
+            msgs.append(f"资金费率 {funding_path} 无数据")
+        ok = False
+    else:
+        try:
+            last_ts = datetime.strptime(last[:19], "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone.utc
+            )
+            age_h = (now - last_ts).total_seconds() / 3600.0
+            if age_h > float(max_funding_age_hours):
+                ok = False
+                msgs.append(
+                    f"资金费率最新记录 {last} UTC 距今 {age_h:.1f} 小时，"
+                    f"超过阈值 {float(max_funding_age_hours):g} 小时（数据过期）"
+                )
+        except ValueError:
+            ok = False
+            msgs.append(f"资金费率日期格式异常: {last}")
+
+    try:
+        df = pd.read_csv(fg_path, usecols=["date"], dtype={"date": str})
+        last_fg = str(df["date"].dropna().max()) if len(df) else ""
+    except Exception as exc:
+        last_fg = ""
+        msgs.append(f"恐慌贪婪 {fg_path} 读取失败: {exc}")
+        ok = False
+    if not last_fg:
+        if not any("恐慌贪婪" in m for m in msgs):
+            msgs.append(f"恐慌贪婪 {fg_path} 无数据")
+        ok = False
+    else:
+        try:
+            last_day = datetime.strptime(last_fg[:10], "%Y-%m-%d").date()
+            days = (now.date() - last_day).days
+            if days > int(max_fg_age_days):
+                ok = False
+                msgs.append(
+                    f"恐慌贪婪最新日期 {last_fg} 距今 {days} 天，"
+                    f"超过阈值 {int(max_fg_age_days)} 天（数据过期）"
+                )
+        except ValueError:
+            ok = False
+            msgs.append(f"恐慌贪婪日期格式异常: {last_fg}")
+
+    return ok, msgs
 
 
 def _proxies(proxy: str | None) -> dict[str, str] | None:
@@ -310,16 +446,41 @@ def format_aux_status_lines(status: dict) -> list[str]:
     return lines
 
 
-def update_aux_data(data_dir: str | Path, proxy: str | None = None,
-                    force: bool = False) -> dict:
+def update_aux_data(data_dir: str | Path | None = None, proxy: str | None = None,
+                    force: bool = False,
+                    funding_path: str | Path | None = None,
+                    fg_path: str | Path | None = None) -> dict:
     """增量更新资金费率与恐慌贪婪指数；未到期且 force=False 时跳过 HTTP 请求。
 
-    单源失败不阻塞另一源；各源状态含 action=updated/skipped/error。
+    支持显式指定 ``funding_path`` / ``fg_path``（策略/守护脚本从配置解析），
+    未指定时使用 ``data_dir`` 下的默认文件名（默认 user_data/data_btc_live）。
+    跨进程文件锁防止多个更新者并发读写；单源失败不阻塞另一源。
     """
-    out = Path(data_dir)
+    out = Path(data_dir) if data_dir is not None else DEFAULT_FUNDING_CSV.parent
+    funding_path = Path(funding_path) if funding_path else out / "funding_rate_BTCUSDT.csv"
+    fg_path = Path(fg_path) if fg_path else out / "fear_greed_index.csv"
+    out = funding_path.parent
     out.mkdir(parents=True, exist_ok=True)
-    funding_path = out / "funding_rate_BTCUSDT.csv"
-    fg_path = out / "fear_greed_index.csv"
+    fg_path.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        with _file_lock(out / ".aux_update.lock", timeout=120.0):
+            return _update_aux_data_locked(
+                out, proxy, force, funding_path, fg_path
+            )
+    except Exception as exc:
+        logger.warning("辅助数据更新获取文件锁失败: %s", exc)
+        return {
+            "updated_at": _now_iso(),
+            "checked_at_bj": bj_now_str(),
+            "proxy": proxy or "",
+            "ok": False,
+            "errors": [f"lock: {exc}"],
+        }
+
+
+def _update_aux_data_locked(out: Path, proxy: str | None, force: bool,
+                            funding_path: Path, fg_path: Path) -> dict:
     now = datetime.now(timezone.utc)
     status: dict = {
         "updated_at": _now_iso(),
@@ -381,10 +542,15 @@ def update_aux_data(data_dir: str | Path, proxy: str | None = None,
 class AuxDataUpdater:
     """实盘后台自动刷新器（线程）；到期才请求，未到期仅检查并输出“已最新”日志。"""
 
-    def __init__(self, data_dir: str | Path, proxy: str | None = None,
+    def __init__(self, data_dir: str | Path | None = None, proxy: str | None = None,
                  interval_sec: float = 900.0,
-                 on_status: Callable[[dict], None] | None = None):
-        self.data_dir = Path(data_dir)
+                 on_status: Callable[[dict], None] | None = None,
+                 funding_path: str | Path | None = None,
+                 fg_path: str | Path | None = None):
+        base = Path(data_dir) if data_dir is not None else DEFAULT_FUNDING_CSV.parent
+        self.funding_path = Path(funding_path) if funding_path else base / "funding_rate_BTCUSDT.csv"
+        self.fg_path = Path(fg_path) if fg_path else base / "fear_greed_index.csv"
+        self.data_dir = self.funding_path.parent
         self.proxy = proxy
         self.interval_sec = float(interval_sec)
         self.on_status = on_status
@@ -397,7 +563,10 @@ class AuxDataUpdater:
 
     def run_once(self, force: bool = False) -> dict:
         with self._lock:
-            status = update_aux_data(self.data_dir, self.proxy, force=force)
+            status = update_aux_data(
+                self.data_dir, self.proxy, force=force,
+                funding_path=self.funding_path, fg_path=self.fg_path,
+            )
             self.last_status = status
             now = datetime.now(timezone.utc)
             self._last_utc_day = now.date()

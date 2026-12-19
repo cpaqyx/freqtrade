@@ -6,6 +6,7 @@ registry.json 由 scripts/btc_dynamic_sell/export_qlib_models.py 生成：
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,8 @@ class SideModel:
         self.meta = json.loads((self.dir / "meta.json").read_text(encoding="utf-8"))
         fl = json.loads((self.dir / "feature_list.json").read_text(encoding="utf-8"))
         self.features: list[str] = list(fl["features"])
+        if not self.features:
+            raise ValueError(f"模型特征列表为空: {self.dir / 'feature_list.json'}")
         self.groups: dict[str, str] = dict(fl.get("groups", {}))
         sc = json.loads((self.dir / "scaler.json").read_text(encoding="utf-8"))
         self.eps = float(sc.get("eps", 1e-7))
@@ -32,7 +35,16 @@ class SideModel:
         self.best_iter = int(self.meta["best_iter"])
         self.threshold = float(self.meta["threshold"])
         self.alpha = float(self.meta["alpha"])
-        self.booster = lgb.Booster(model_file=str(self.dir / self.meta.get("model_file", "model.txt")))
+        model_path = self.dir / self.meta.get("model_file", "model.txt")
+        want = (self.meta.get("sha256") or {}).get(model_path.name)
+        if want:
+            actual = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            if actual.lower() != str(want).lower():
+                raise ValueError(
+                    f"模型文件 sha256 校验失败: {model_path} "
+                    f"期望={want} 实际={actual}"
+                )
+        self.booster = lgb.Booster(model_file=str(model_path))
 
     def predict(self, features_df: pd.DataFrame) -> np.ndarray:
         x = features_df[self.features].to_numpy(dtype=float)

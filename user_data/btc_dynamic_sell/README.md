@@ -128,22 +128,26 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 ## 4. 实盘/dry-run 说明
 
 配置：`user_data/config_btc_dynamic_1d_live.json`
-- 必需：填 `exchange.key` / `exchange.secret`；实盘把 `dry_run` 改为 `false`（默认 `true` 模拟盘，钱包 10000 USDT）。
+- 必需：填 `exchange.key` / `exchange.secret`；示例配置 `dry_run=false` 表示直接实盘（按当前要求保留）；需要模拟盘时手动改为 `true` 或使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）。
 - 永续合约：`trading_mode=futures`，`margin_mode=isolated`，交易对 `BTC/USDT:USDT`，`leverage()` 固定返回 1.0。
 - 代理：`ccxt_config` / `ccxt_async_config` 已配 `httpsProxy`/`wsProxy=http://127.0.0.1:7890`，异步请求 `aiohttp_trust_env=true`；如你的代理端口不同请改这两处。
-- 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折最新模型）；`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交。
+- 模型：`btc_model_mode=live` 固定使用 `registry.live`（annual 2026 折模型）；启动/每日校验模型有效期（`test_start~test_end`）与 `meta.json` 内 `sha256`、特征列；**过期或校验失败会告警并禁止新入场**（持仓继续止损管理），跨年后需先重训/导出 2027 折。`btc_alignment_mode=false`，实盘退出用市价单（`order_types.exit=market`），避免限价不成交；live/dry-run 若误配 `btc_alignment_mode=true` 会直接报错拒绝运行。
 - freqtrade 自动平仓开关均关闭：`minimal_roi={"0":100}`、`stoploss=-0.99`、`trailing_stop=False`、`use_custom_stoploss=False`、`exit_profit_only=False`、`ignore_roi_if_entry_signal=False`、`position_adjustment_enable=False`，无 protections。
-- 信号时点：**实盘/dry-run 实时数据默认不含未收盘 K 线**，数据帧末行就是最新已收盘日线 T；策略直接把信号写在 T 行，freqtrade 在下一交易日 T+1 开盘尝试入场，**不再对信号额外移位**（此前“把上一根信号复制到最新行”的写法会导致信号错到 T-1，已移除）。盘中 `custom_exit` 用最新实时价合成“当日虚拟 K 线”参与动态止损判定；实际成交价/滑点/手续费/资金费与回测会有偏差。
+- 信号时点：**实盘/dry-run 实时数据默认不含未收盘 K 线**，数据帧末行就是最新已收盘日线 T；策略直接把信号写在 T 行，freqtrade 在下一交易日 T+1 开盘尝试入场，**不再对信号额外移位**（此前“把上一根信号复制到最新行”的写法会导致信号错到 T-1，已移除）。
+- 止损执行（实盘）：`custom_exit` 从建仓日起**逐根重放所有已收盘 K 线**及今日虚拟 K 线（开盘=今日 UTC 开盘价，高/低含当前实时价）；重启/断线期间任一历史 bar 首次触发止损会立即按市价平仓并输出 `[EXIT] 补放历史已收盘K线止损` 日志；建仓日早于/缺失于加载窗口时用 `trade.open_rate` 兜底（忽略 MA6，初始止损按 ±4%）并告警；建仓日早于 400 根窗口的老仓位不再静默失去止损管理。盘中止损仍只有 30 秒轮询价格，插针可能延迟到下次轮询，实际成交价/滑点/手续费/资金费与回测会有偏差。
 - 入场闸门（`confirm_trade_entry`，配置 `btc_entry_gate=true`；单测见 `entry_gate.py`）：
   - 当日首次建仓若距当日 UTC 00:00 已超过 `btc_entry_gate_max_hours`（默认 2 小时）→ 放弃当日建仓；
-  - 做多时现价 ≥ 今日 UTC 开盘价 × 1.02，或做空时现价 ≤ 开盘价 × 0.98（偏差阈值 `btc_entry_gate_max_deviation=0.02`，即偏离有利方向 2%）→ 放弃当日建仓；
-  - 一旦放弃，当日后续循环不再尝试；**若当日已有平仓记录（`exit_dates` 落在 `live_state.json`），则放行不受闸门限制**（平仓后仍可开新仓）；
-  - 闸门状态写入 `user_data/data_btc_live/live_state.json`（`abandoned_date` / `abandoned_reason` / `exit_dates` 最近 10 条）。
-- 辅助数据：策略读取 `user_data/data_btc_live/funding_rate_BTCUSDT.csv` 和 `fear_greed_index.csv`。
+  - 做多时现价 ≥ 今日 UTC 开盘价 × 1.02，或做空时现价 ≤ 开盘价 × 0.98（偏差阈值 `btc_entry_gate_max_deviation=0.02`，即偏离有利方向 2%）→ 放弃当日建仓；今日开盘价获取失败按 fail-closed 拒绝本次入场（稍后自动重试，不写入放弃状态）；
+  - 一旦放弃，当日后续循环不再尝试；**若当日已有平仓记录，后续再入场不受 2h/2% 限制，但受冷却时间与次数上限约束**：平仓后需冷却 `btc_reentry_cooldown_min`（默认 30 分钟），且当日最多再入场 `btc_reentry_max_per_day`（默认 1 次）；达到上限后当日不再入场；
+  - 闸门状态写入 `user_data/data_btc_live/live_state.json`（live）或 `live_state_dryrun.json`（dry-run，可用 `btc_live_state_file` 覆盖），含 `abandoned_date` / `abandoned_reason` / `exit_dates` 最近 10 条 / `last_exit_ts` / `reentry_date` / `reentry_count`。
+- 辅助数据：策略读取 `user_data/data_btc_live/funding_rate_BTCUSDT.csv` 和 `fear_greed_index.csv`（路径由 `btc_funding_csv` / `btc_fear_greed_csv` 配置，策略、更新脚本、daemon 统一解析）。
   实盘配置已开启 `btc_auto_update=true`，后台线程每 `btc_update_interval_sec=900` 秒检查一次，但**数据到期才发请求**：
   资金费率在“最后记录 + 8h + 10min 宽限”后才刷新；恐慌贪婪在“最后日期次日 00:10 UTC”后才刷新
   （保证 UTC 00:00 后拿到新一天数据）；未到期仅读 CSV 并输出“本次跳过请求（已最新）”。
-  策略启动时会同步刷新一次；特征缓存键包含 CSV 的 mtime，数据刷新后下一轮循环自动重算。
+  CSV 写入使用跨进程文件锁（`.aux_update.lock`）+ 原子替换，避免进程内 updater / 启动前 `--once` / systemd timer 并发写冲突；
+  策略启动同步检查使用 `force=False`（去掉重复强制请求）。
+  **数据质量 fail-closed**：资金费率最新记录超过 `btc_max_funding_age_hours`（默认 24 小时）、恐慌贪婪最新日期超过 `btc_max_fg_age_days`（默认 2 天）、或末行关键模型特征为 NaN 时，告警并禁止新入场（持仓止损继续管理），数据恢复后自动解除。
+  特征缓存键包含 OHLCV 末 60 根数值 hash、模型目录/registry/模型文件 mtime、CSV 路径与 mtime，数据或模型变化自动重算。
   也可手动执行 `scripts/btc_dynamic_sell/update_live_data.py`（增量，`--force` 强制请求）或 `live_data_daemon.py` 独立守护；
   更新状态写入 `user_data/data_btc_live/update_status.json`。kotecharts 链上 / Coin Metrics 数据未接入。
 - 日志（时间戳统一北京时间，数据内容仍为 UTC；便于 grep 的分级前缀）：
@@ -152,6 +156,7 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
   - `[GATE]`：入场闸门放行/拒绝（放弃当日建仓）原因；
   - `[ACCOUNT]`：启动后每小时输出一次账户余额（可用/占用/总额、其他币种）与当前持仓（方向/数量/开仓价/杠杆/未实现盈亏/强平价）；
   - `[TRADE]`：每次成交明细（开/平方向、数量、成交价、名义金额、手续费、原因、已实现盈亏）；
+  - `[MODEL]`：模型有效期/sha256/特征列校验结果；`[EXIT]`：历史已收盘 K 线补放止损（触发日/理论触发价/当前价）；
   - `[ALERT]`：告警触发/恢复/发送结果。
 - 告警（配置段 `btc_alert`，示例见 `config_btc_dynamic_1d_live.example.json`）：
   - 通道：飞书机器人 Webhook + 阿里云邮箱 SMTP SSL（`smtp.aliyun.com:465`，发件人/账号 `cpaqyx@aliyun.com`，收件人 `cpaqyx@gmail.com`）；邮件密码支持环境变量 `BTC_ALERT_EMAIL_PASSWORD` > 配置 `"ENV:VAR"` > 本地 `user_data/btc_dynamic_sell/.email_password`，**生产配置请用环境变量，勿把密码写进可提交文件**；
@@ -160,10 +165,10 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
     服务器部署与 systemd 步骤见 `user_data/btc_dynamic_sell/LINUX_DEPLOY.md`。
 
 风险提示：
-1. 真实交易所手续费/资金费与回测 `fee=0.00035` 不同（实盘以交易所实际费率为准；可把 live 配置 fee 改成账户实际 taker 费率用于 dry-run 估算）。
-2. 实盘仓位全权益 `unlimited` 受交易所 1000 BTC 及杠杆档位限制（未开启 ignore_stake_limits），与 qlib 理论复利在资金量增大后会有差异；请根据账户规模评估容量。
-3. 模型为 annual 2026 折的静态模型；跨年后需重新训练/导出 2027 折模型并更新 registry（见下节）。
-4. 盘中止损仅按最新价近似，极端跳空/插针/流动性不足时成交价可能偏离回测止损价。
+1. 真实交易所手续费/资金费与回测 `fee=0.00035` 不同（实盘以交易所实际费率为准；可把 live 配置 fee 改成账户实际 taker 费率用于 dry-run 估算）。训练/回测用币安现货日线，实盘用 U 本位永续日线，存在基差/插针差异（真实永续回测约 371/401 笔一致、30 笔缺失/31 笔新增），属已接受的数据源差异；若要求严格复现需改用现货信号并重新验证。
+2. 实盘仓位 `stake_amount=unlimited` 但 `tradable_balance_ratio=0.99`（预留 1% 手续费），且受交易所 1000 BTC 及杠杆档位限制（未开启 ignore_stake_limits），与 qlib 理论 100% 全权益复利在资金量增大后会有差异；请根据账户规模评估容量。
+3. 模型为 annual 2026 折的静态模型；**当前模型有效期至 2026-12-31**，跨年后策略会拒绝新入场并告警，需重新训练/导出 2027 折模型并更新 registry（见下节）。
+4. 盘中止损仅按最新价近似，极端跳空/插针/流动性不足时成交价可能偏离回测止损价；历史已收盘 bar 触发的止损会在下一轮循环按市价补放。
 
 ---
 

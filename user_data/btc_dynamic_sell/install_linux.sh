@@ -30,6 +30,13 @@ fi
 .venv/bin/python -m pip install --upgrade pip wheel setuptools
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip install -e .
+# 策略模型推理依赖 lightgbm（freqtrade 仅把它放在 freqai 可选依赖中，这里显式安装并锁定版本）
+.venv/bin/python -m pip install "lightgbm==4.7.0"
+if ! .venv/bin/python -c "import lightgbm" 2>/dev/null; then
+    echo "[错误] lightgbm 导入失败（Ubuntu 通常缺少 libgomp1，请执行 sudo apt-get install -y libgomp1 后重试）" >&2
+    exit 1
+fi
+.venv/bin/python -c "import lightgbm; print('lightgbm', lightgbm.__version__)"
 
 # 可选：安装 FreqUI（失败不影响策略运行）
 .venv/bin/python -m freqtrade install-ui || echo "[警告] FreqUI 安装失败，可稍后手动执行 .venv/bin/python -m freqtrade install-ui"

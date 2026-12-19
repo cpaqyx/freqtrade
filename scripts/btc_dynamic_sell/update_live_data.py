@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 
 from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
     format_aux_status_lines,
+    resolve_aux_paths,
     resolve_proxy,
     update_aux_data,
 )
@@ -33,13 +34,18 @@ def main():
     args = ap.parse_args()
 
     cfg_path = Path(args.config)
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
     proxy = args.proxy
-    if proxy is None and cfg_path.exists():
-        proxy = resolve_proxy(json.loads(cfg_path.read_text(encoding="utf-8")))
+    if proxy is None and cfg:
+        proxy = resolve_proxy(cfg)
     if proxy:
         proxy = None if proxy.lower() in ("", "none", "off") else proxy
 
-    status = update_aux_data(ROOT / "user_data/data_btc_live", proxy, force=True)
+    funding_path, fg_path = resolve_aux_paths(cfg)
+    status = update_aux_data(
+        funding_path.parent, proxy, force=True,
+        funding_path=funding_path, fg_path=fg_path,
+    )
     for line in format_aux_status_lines(status):
         print(line)
     if status.get("errors"):

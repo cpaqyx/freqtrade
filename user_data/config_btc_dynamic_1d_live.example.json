@@ -102,6 +102,10 @@
   "btc_entry_gate": true,
   "btc_entry_gate_max_hours": 2,
   "btc_entry_gate_max_deviation": 0.02,
+  "btc_reentry_cooldown_min": 30,
+  "btc_reentry_max_per_day": 1,
+  "btc_max_funding_age_hours": 24,
+  "btc_max_fg_age_days": 2,
   "btc_account_log_interval_sec": 3600,
   "btc_alert": {
     "enabled": true,

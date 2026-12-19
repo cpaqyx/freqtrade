@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -39,11 +40,12 @@ if str(ROOT) not in sys.path:
 
 from user_data.btc_dynamic_sell.alerting import AlertManager, AlertWatcher  # noqa: E402
 from user_data.btc_dynamic_sell.entry_gate import evaluate_entry_gate  # noqa: E402
-from user_data.btc_dynamic_sell.exits import exit_decision  # noqa: E402
+from user_data.btc_dynamic_sell.exits import exit_decision, find_first_exit  # noqa: E402
 from user_data.btc_dynamic_sell.features import compute_all_features  # noqa: E402
 from user_data.btc_dynamic_sell.live_data import (  # noqa: E402
     AuxDataUpdater,
     bj_now_str,
+    check_aux_freshness,
     format_aux_status_lines,
     resolve_proxy,
 )
@@ -128,7 +130,14 @@ class BtcDynamicSell(IStrategy):
 
         # ---- 日志/告警/入场闸门运行时状态 ----
         self._cfg = config
-        self._state_path = self._funding_csv.parent / "live_state.json"
+        state_cfg = config.get("btc_live_state_file")
+        if state_cfg:
+            sp = Path(str(state_cfg))
+            self._state_path = sp if sp.is_absolute() else ROOT / sp
+        else:
+            self._state_path = self._funding_csv.parent / (
+                "live_state_dryrun.json" if bool(config.get("dry_run")) else "live_state.json"
+            )
         self._alert: AlertManager | None = None
         self._watcher: AlertWatcher | None = None
         self._alert_ready = False
@@ -140,9 +149,25 @@ class BtcDynamicSell(IStrategy):
         self._entry_gate = bool(config.get("btc_entry_gate", True))
         self._gate_max_hours = float(config.get("btc_entry_gate_max_hours", 2.0))
         self._gate_max_deviation = float(config.get("btc_entry_gate_max_deviation", 0.02))
+        self._reentry_cooldown_min = float(config.get("btc_reentry_cooldown_min", 30.0))
+        self._reentry_max_per_day = int(config.get("btc_reentry_max_per_day", 1))
         self._gate_log_last: tuple[str | None, float] = (None, 0.0)
         self._day_open_cache: tuple[str, float] | None = None
         self._day_open_last_try: tuple[str, float] | None = None
+        # ---- 模型有效期/数据质量 ----
+        self._model_valid = True
+        self._model_msg = ""
+        self._model_check_day = None
+        self._aux_fresh_ok = True
+        self._aux_fresh_msgs: list[str] = []
+        self._aux_check_ts = 0.0
+        self._aux_check_sig = None
+        self._max_funding_age_hours = float(config.get("btc_max_funding_age_hours", 24.0))
+        self._max_fg_age_days = int(config.get("btc_max_fg_age_days", 2))
+        self._data_ok = True
+        self._data_msg = ""
+        self._exit_replay_log_key: str | None = None
+        self._warn_log_last: dict[str, float] = {}
 
     # ------------------------------------------------------------------ 实盘数据自动刷新
     def _ensure_live_updater(self) -> None:
@@ -150,14 +175,16 @@ class BtcDynamicSell(IStrategy):
             return
         self._aux_updater_ready = True
         data_dir = self._funding_csv.parent
-        updater = AuxDataUpdater(data_dir, proxy=self._update_proxy,
-                                 interval_sec=self._update_interval,
-                                 on_status=self._on_aux_status)
+        updater = AuxDataUpdater(
+            self._funding_csv.parent, proxy=self._update_proxy,
+            interval_sec=self._update_interval, on_status=self._on_aux_status,
+            funding_path=self._funding_csv, fg_path=self._fear_greed_csv,
+        )
         self._aux_updater = updater
         try:
-            status = updater.sync_once(force=True)
+            status = updater.sync_once(force=False)
             if status is not None:
-                logger.info("BtcDynamicSell 启动时辅助数据同步刷新完成: ok=%s", status.get("ok"))
+                logger.info("BtcDynamicSell 启动时辅助数据检查完成: ok=%s", status.get("ok"))
         except Exception as exc:
             logger.warning("BtcDynamicSell 启动时辅助数据刷新失败，将后台重试: %s", exc)
         updater.start()
@@ -217,6 +244,11 @@ class BtcDynamicSell(IStrategy):
             )
         else:
             logger.info("[DATA] 派生特征: 等待首次特征计算")
+        if snap and "data_ok" in snap:
+            q_txt = "通过" if snap.get("data_ok") else f"未通过（禁止新入场）: {snap.get('data_msg') or '-'}"
+            logger.info("[DATA] 数据质量检查: %s", q_txt)
+            m_txt = "有效" if snap.get("model_valid", True) else f"无效（禁止新入场）: {snap.get('model_msg') or '-'}"
+            logger.info("[DATA] 模型有效期检查: %s", m_txt)
 
         if self._alert is not None and status:
             if not status.get("ok"):
@@ -252,6 +284,171 @@ class BtcDynamicSell(IStrategy):
             return (int(st.st_mtime_ns), int(st.st_size))
         except OSError:
             return (0, 0)
+
+    def _warn_throttled(self, key: str, msg: str, *args, interval: float = 600.0,
+                        level: str = "warning") -> None:
+        now = time.time()
+        if now - self._warn_log_last.get(key, 0.0) < interval:
+            return
+        self._warn_log_last[key] = now
+        getattr(logger, level)(msg, *args)
+
+    def _model_sig(self) -> tuple:
+        """模型/注册表指纹，用于特征缓存 key。"""
+        root = self._store.root
+        parts: list = [str(root), self._file_sig(root / "registry.json")]
+        try:
+            if self._model_mode == "live":
+                fe = self._store.live_entry
+                for sd in ("long", "short"):
+                    d = root / fe["sides"][sd]["dir"]
+                    parts.append((
+                        fe["sides"][sd]["dir"],
+                        self._file_sig(d / "model.txt"),
+                        self._file_sig(d / "meta.json"),
+                    ))
+            else:
+                parts.append(self._scheme)
+        except Exception:
+            pass
+        return tuple(parts)
+
+    @staticmethod
+    def _ohlcv_sig(df: pd.DataFrame, n: int = 60) -> str:
+        try:
+            arr = df[["open", "high", "low", "close", "volume"]].tail(n).to_numpy(dtype=float)
+            return hashlib.sha1(arr.tobytes()).hexdigest()[:16]
+        except Exception:
+            return "0"
+
+    def _model_feature_names(self) -> list[str]:
+        if self._model_mode != "live":
+            return []
+        try:
+            fe = self._store.live_entry
+            names: set[str] = set()
+            for sd in ("long", "short"):
+                m = self._store.get_side_model(fe["sides"][sd]["dir"], sd)
+                names.update(m.features)
+            return sorted(names)
+        except Exception:
+            return []
+
+    def _validate_live_model(self, now_utc: datetime) -> bool:
+        """检查 registry.live 有效期与模型完整性（sha256/特征列），每日检查一次。"""
+        if self._model_mode != "live":
+            self._model_valid = True
+            return True
+        day = now_utc.date()
+        if self._model_check_day == day:
+            return self._model_valid
+        self._model_check_day = day
+        ok = True
+        msg = ""
+        try:
+            fe = self._store.live_entry
+            start = pd.Timestamp(fe["test_start"]).date()
+            end = pd.Timestamp(fe["test_end"]).date()
+            # 加载两侧模型，触发 sha256 与特征列表校验
+            for sd in ("long", "short"):
+                self._store.get_side_model(fe["sides"][sd]["dir"], sd)
+            if not (start <= day <= end):
+                ok = False
+                msg = (
+                    f"registry.live ({fe.get('scheme')}/{fe.get('fold')}) 有效期 "
+                    f"{start} ~ {end}，当前 UTC 日期 {day} 已超出有效期"
+                )
+            else:
+                logger.info(
+                    "[MODEL] 模型校验通过: %s/%s 有效期 %s ~ %s，sha256 与特征列正常（长期=%s 短期=%s 个特征）",
+                    fe.get("scheme"), fe.get("fold"), start, end,
+                    len(self._store.get_side_model(fe["sides"]["long"]["dir"], "long").features),
+                    len(self._store.get_side_model(fe["sides"]["short"]["dir"], "short").features),
+                )
+        except Exception as exc:
+            ok = False
+            msg = f"模型加载/完整性校验失败: {type(exc).__name__}: {exc}"
+        self._model_valid = ok
+        self._model_msg = msg
+        if ok:
+            if self._alert is not None:
+                self._alert.resolve(
+                    "model_expired", "模型已恢复有效", "registry.live 当前模型在有效期内且校验通过。"
+                )
+        else:
+            logger.error("[MODEL] %s", msg)
+            if self._alert is not None:
+                self._alert.notify(
+                    "model_expired",
+                    "实盘模型过期或校验失败",
+                    f"{msg}\n已禁止新入场（持仓仍按动态止损规则管理）；"
+                    "请重训/导出新折模型并更新 registry.live。",
+                )
+        return ok
+
+    def _check_aux_fresh(self, now_utc: datetime) -> tuple[bool, list[str]]:
+        sig = (self._file_sig(self._funding_csv), self._file_sig(self._fear_greed_csv))
+        now_ts = time.time()
+        if sig == self._aux_check_sig and now_ts - self._aux_check_ts < 300:
+            return self._aux_fresh_ok, self._aux_fresh_msgs
+        try:
+            ok, msgs = check_aux_freshness(
+                self._funding_csv, self._fear_greed_csv, now_utc,
+                max_funding_age_hours=self._max_funding_age_hours,
+                max_fg_age_days=self._max_fg_age_days,
+            )
+        except Exception as exc:
+            ok, msgs = False, [f"辅助数据新鲜度检查异常: {exc}"]
+        self._aux_check_sig = sig
+        self._aux_check_ts = now_ts
+        self._aux_fresh_ok = ok
+        self._aux_fresh_msgs = msgs
+        return ok, msgs
+
+    def _check_live_data_quality(self, now_utc: datetime, df: pd.DataFrame,
+                                 model_feats: list[str]) -> None:
+        aux_ok, aux_msgs = self._check_aux_fresh(now_utc)
+        msgs = list(aux_msgs)
+        ok = aux_ok
+        try:
+            last = df.iloc[-1]
+            missing = [c for c in model_feats if c not in df.columns]
+            if missing:
+                raise RuntimeError(f"特征列缺失（模型需要但 features 未生成）: {missing[:8]}")
+            bad = []
+            for c in model_feats:
+                try:
+                    v = float(last[c])
+                    if not np.isfinite(v):
+                        bad.append(c)
+                except (TypeError, ValueError):
+                    bad.append(c)
+            if bad:
+                ok = False
+                msgs.append(f"末行关键特征为 NaN/异常: {bad[:8]}（共 {len(bad)} 列）")
+        except Exception as exc:
+            if isinstance(exc, RuntimeError) and "特征列缺失" in str(exc):
+                raise
+            msgs.append(f"关键特征检查异常: {exc}")
+            ok = False
+        self._data_ok = ok
+        self._data_msg = "；".join(msgs)
+        if ok:
+            if self._alert is not None:
+                self._alert.resolve(
+                    "data_stale", "辅助数据/特征已恢复正常", "资金费/恐慌贪婪数据新鲜度与关键特征检查通过。"
+                )
+        else:
+            self._warn_throttled(
+                "data_quality", "[DATA] 数据质量检查未通过（已禁止新入场，持仓止损继续管理）: %s",
+                self._data_msg,
+            )
+            if self._alert is not None:
+                self._alert.notify(
+                    "data_stale",
+                    "辅助数据过期或关键特征异常",
+                    f"数据质量检查未通过，已禁止新入场（持仓继续按动态止损规则管理）。\n原因: {self._data_msg}",
+                )
 
     # ------------------------------------------------------------------ 指标/信号
     def _compute_scores(self, df: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
@@ -290,12 +487,17 @@ class BtcDynamicSell(IStrategy):
         pair = metadata["pair"]
         live = self._is_live_mode()
         if live:
+            if self._alignment:
+                msg = "live/dry-run 模式禁止 btc_alignment_mode=true（会导致实盘止损失效）"
+                logger.critical(msg)
+                raise RuntimeError(msg)
             self._ensure_live_updater()
             self._ensure_alerting()
         df = dataframe.copy()
         cache_key = (
             pair, len(df), str(df["date"].iloc[0]), str(df["date"].iloc[-1]),
             self._model_mode, self._scheme,
+            self._ohlcv_sig(df), self._model_sig(),
             str(self._funding_csv), self._file_sig(self._funding_csv),
             str(self._fear_greed_csv), self._file_sig(self._fear_greed_csv),
         )
@@ -316,6 +518,7 @@ class BtcDynamicSell(IStrategy):
                 "groups": dict(features.attrs.get("group_counts") or {}),
                 "n_features": int(features.shape[1]),
                 "model_feats": self._model_feature_counts(),
+                "model_feat_names": self._model_feature_names(),
             }
             if len(_FEATURE_CACHE) > 6:
                 _FEATURE_CACHE.clear()
@@ -362,6 +565,11 @@ class BtcDynamicSell(IStrategy):
         # T+1 当日即按该信号入场（与回测内部 shift(1) 语义一致），因此这里不能额外再移位。
 
         if live:
+            now_utc = datetime.now(timezone.utc)
+            self._validate_live_model(now_utc)
+            self._check_live_data_quality(
+                now_utc, df, cached.get("model_feat_names") or []
+            )
             dates_n = pd.to_datetime(df["date"], utc=True).dt.tz_convert(None)
             last_idx = len(df) - 1
             last_date = dates_n.iloc[last_idx]
@@ -376,6 +584,10 @@ class BtcDynamicSell(IStrategy):
                 "groups": cached.get("groups") or {},
                 "feat_long": (cached.get("model_feats") or {}).get("long", "-"),
                 "feat_short": (cached.get("model_feats") or {}).get("short", "-"),
+                "data_ok": self._data_ok,
+                "data_msg": self._data_msg,
+                "model_valid": self._model_valid,
+                "model_msg": self._model_msg,
             }
             if (not cache_hit) or (time.time() - self._last_data_log_ts >= 900):
                 if time.time() - self._last_data_log_ts >= 30:
@@ -392,6 +604,7 @@ class BtcDynamicSell(IStrategy):
             "close": df["close"].to_numpy(dtype=float),
             "ma": close.rolling(ma_period).mean().to_numpy(dtype=float),
             "date_to_idx": {pd.Timestamp(t): i for i, t in enumerate(cached["dates_naive"])},
+            "dates": [pd.Timestamp(t) for t in cached["dates_naive"]],
         }
         return df
 
@@ -411,12 +624,11 @@ class BtcDynamicSell(IStrategy):
 
     # ------------------------------------------------------------------ 平仓（qlib base 止损）
     def _is_backtest(self) -> bool:
-        if self._alignment:
-            return True
         try:
             return self.dp.runmode == RunMode.BACKTEST
         except Exception:
-            return False
+            # 仅在没有 dp 的单测/直接调用场景下按 alignment 配置推断
+            return bool(self._alignment)
 
     def _is_live_mode(self) -> bool:
         try:
@@ -448,7 +660,7 @@ class BtcDynamicSell(IStrategy):
             except (ValueError, ZeroDivisionError):
                 return None
         # 实盘/dry-run：数据帧只含已收盘日线（当前未收盘 K 线被交易所层丢弃），
-        # 需要把“今日”合成为虚拟 K 线（开盘=今日 UTC 开盘价，高/低含当前实时价）参与止损判定。
+        # 逐根重放建仓日至今日的所有已收盘 K 线 + 今日虚拟 K 线，补放重启/断线期间触发的止损。
         idx_map = data.get("date_to_idx") or {}
         cur_day = _naive_utc(current_time)
         open_day = _naive_utc(trade.open_date_utc)
@@ -469,19 +681,67 @@ class BtcDynamicSell(IStrategy):
                 "ma": np.append(data["ma"], np.nan),
             }
         e = idx_map.get(open_day)
+        fallback = False
         if e is None:
             if open_day == cur_day:
                 e = k
             else:
-                return None
-        if e < 1 or k < e:
+                dates = data.get("dates") or []
+                idx = None
+                for i, dt in enumerate(dates):
+                    if pd.Timestamp(dt) >= open_day:
+                        idx = i
+                        break
+                if idx is None:
+                    self._warn_throttled(
+                        f"exit_no_entry_{trade.id}",
+                        "[EXIT] 无法在已加载日线中定位建仓日 %s（数据范围 %s~%s），本次无法重放止损",
+                        open_day.date(), dates[0] if dates else "?", dates[-1] if dates else "?",
+                    )
+                    return None
+                e = idx
+                fallback = True
+                self._warn_throttled(
+                    f"exit_window_{trade.id}",
+                    "[EXIT] 建仓日 %s 早于/缺失于加载窗口（最早 %s），改用开仓价兜底重放初始止损（无 MA6）",
+                    open_day.date(), dates[0] if dates else "?",
+                )
+        if not fallback and e < 1:
+            fallback = True
+        if k < e:
             return None
         try:
-            return exit_decision(
-                work, e, k, bool(trade.is_short), self._stop_params(), False,
-                cur_rate=cur, entry_price=float(trade.open_rate))
-        except (ValueError, ZeroDivisionError):
+            res = find_first_exit(
+                work, e, k, bool(trade.is_short),
+                self._stop_params(), entry_price=float(trade.open_rate),
+                cur_rate=cur, fallback_no_ma=fallback,
+            )
+        except (ValueError, ZeroDivisionError, IndexError) as exc:
+            self._warn_throttled(
+                f"exit_replay_err_{trade.id}",
+                "[EXIT] 止损重放异常（跳过本次判定）: %s", exc,
+            )
             return None
+        if res is None:
+            return None
+        reason, price, trig_k = res
+        if trig_k < k:
+            trig_date = "?"
+            try:
+                dates = data.get("dates") or []
+                if trig_k < len(dates):
+                    trig_date = pd.Timestamp(dates[trig_k]).strftime("%Y-%m-%d")
+            except Exception:
+                pass
+            key = f"{trade.id}|{trig_k}|{reason}"
+            if key != self._exit_replay_log_key:
+                self._exit_replay_log_key = key
+                logger.warning(
+                    "[EXIT] 补放历史已收盘K线止损: trade=%s 触发日=%s(第%d根) 原因=%s "
+                    "理论触发价=%.2f 当前价=%.2f（将按市价平仓，存在滑点）",
+                    trade.id, trig_date, trig_k, reason, float(price), cur,
+                )
+        return reason, float(price)
 
     def custom_exit(self, pair: str, trade, current_time, current_rate, current_profit, **kwargs):
         plan = self._exit_plan(pair, trade, current_time, current_rate)
@@ -565,10 +825,12 @@ class BtcDynamicSell(IStrategy):
                     )
             elif ent_l or ent_s:
                 logger.info(
-                    "[SIGNAL] 结论: 达到入场条件 → %s；将尝试建仓（入场闸门: 开盘+%.1f小时 且/或 "
-                    "有利方向偏离 >= %.1f%% 则放弃当日建仓；今日已平仓则不受限）",
+                    "[SIGNAL] 结论: 达到入场条件 → %s；将尝试建仓（入场闸门: 开盘+%.1f小时 或 "
+                    "有利方向偏离 >= %.1f%% 则放弃当日首次建仓；今日已平仓后再入场不受 2h/2%% 限制，"
+                    "但冷却 %.0f 分钟且当日最多再入场 %d 次）",
                     "多头(做多)" if ent_l else "空头(做空)",
                     self._gate_max_hours, self._gate_max_deviation * 100,
+                    self._reentry_cooldown_min, self._reentry_max_per_day,
                 )
             else:
                 logger.info("[SIGNAL] 结论: 未达到入场条件，本次跳过（不下单）")
@@ -648,6 +910,11 @@ class BtcDynamicSell(IStrategy):
         if self._is_backtest():
             return
         try:
+            if order.ft_order_side == trade.entry_side:
+                self._record_entry_filled(current_time)
+        except Exception as exc:
+            logger.warning("[GATE] 记录再入场次数失败: %s", exc)
+        try:
             self._log_trade_filled(pair, trade, order, current_time)
         except Exception:
             logger.exception("[TRADE] 记录成交日志失败")
@@ -726,16 +993,41 @@ class BtcDynamicSell(IStrategy):
     def _record_exit_date(self, now_utc: datetime) -> None:
         if now_utc.tzinfo is None:
             now_utc = now_utc.replace(tzinfo=timezone.utc)
-        day = now_utc.astimezone(timezone.utc).date().isoformat()
+        now_utc = now_utc.astimezone(timezone.utc)
+        day = now_utc.date().isoformat()
         state = self._load_live_state()
         dates = [str(d) for d in (state.get("exit_dates") or []) if str(d) != day]
         dates.append(day)
         state["exit_dates"] = dates[-10:]
         state["last_exit_at_bj"] = bj_now_str(now_utc)
+        state["last_exit_ts"] = now_utc.timestamp()
         self._save_live_state(state)
         logger.info(
-            "[GATE] 已记录今日(%s UTC)平仓，当日后续再入场不受 2小时/2%% 限制", day
+            "[GATE] 已记录今日(%s UTC)平仓，后续再入场不受 2小时/2%% 限制，"
+            "但需冷却 %.0f 分钟且当日最多再入场 %d 次",
+            day, self._reentry_cooldown_min, self._reentry_max_per_day,
         )
+
+    def _record_entry_filled(self, now_utc: datetime) -> None:
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=timezone.utc)
+        day = now_utc.astimezone(timezone.utc).date().isoformat()
+        state = self._load_live_state()
+        exit_dates = {str(d) for d in (state.get("exit_dates") or [])}
+        if day in exit_dates:
+            cnt = 0
+            if str(state.get("reentry_date") or "") == day:
+                try:
+                    cnt = int(state.get("reentry_count") or 0)
+                except (TypeError, ValueError):
+                    cnt = 0
+            state["reentry_date"] = day
+            state["reentry_count"] = cnt + 1
+            self._save_live_state(state)
+            logger.info(
+                "[GATE] 已记录今日(%s UTC)平仓后再入场次数=%d（上限 %d）",
+                day, cnt + 1, self._reentry_max_per_day,
+            )
 
     def _today_open(self, pair: str, today) -> float | None:
         """当日(UTC)日线开盘价：优先取数据帧；否则调用币安 1d klines 取未收盘K线的 open（按日缓存，失败 5 分钟后再试）。"""
@@ -761,6 +1053,12 @@ class BtcDynamicSell(IStrategy):
         try:
             import requests
 
+            try:
+                base, rest = str(pair).split("/", 1)
+                quote = rest.split(":")[0]
+                symbol = f"{base}{quote}".upper()
+            except Exception:
+                symbol = "BTCUSDT"
             proxies = (
                 {"http": self._update_proxy, "https": self._update_proxy}
                 if self._update_proxy
@@ -768,7 +1066,7 @@ class BtcDynamicSell(IStrategy):
             )
             r = requests.get(
                 "https://fapi.binance.com/fapi/v1/klines",
-                params={"symbol": "BTCUSDT", "interval": "1d", "limit": 1},
+                params={"symbol": symbol, "interval": "1d", "limit": 1},
                 timeout=8,
                 proxies=proxies,
             )
@@ -782,7 +1080,8 @@ class BtcDynamicSell(IStrategy):
                     px = float(rows[0][1])
                     self._day_open_cache = (key, px)
                     logger.info(
-                        "[GATE] 已获取今日(%s UTC) 日线开盘价 %.2f", today.isoformat(), px
+                        "[GATE] 已获取今日(%s UTC) 日线开盘价 %.2f（symbol=%s）",
+                        today.isoformat(), px, symbol,
                     )
                     return px
         except Exception as exc:
@@ -799,13 +1098,34 @@ class BtcDynamicSell(IStrategy):
     def confirm_trade_entry(self, pair: str, order_type: str, amount: float, rate: float,
                             time_in_force: str, current_time: datetime,
                             entry_tag: str | None, side: str, **kwargs) -> bool:
-        if self._is_backtest() or not self._entry_gate:
+        if self._is_backtest():
+            return True
+        if self._is_live_mode():
+            if self._alignment:
+                self._warn_throttled(
+                    "entry_align", "[GATE] 拒绝入场：live/dry-run 模式禁止 btc_alignment_mode=true",
+                    interval=60,
+                )
+                return False
+            if not self._data_ok:
+                self._warn_throttled(
+                    "entry_data", "[GATE] 拒绝入场：数据质量检查未通过: %s",
+                    self._data_msg, interval=60,
+                )
+                return False
+            if not self._model_valid:
+                self._warn_throttled(
+                    "entry_model", "[GATE] 拒绝入场：模型无效/过期: %s",
+                    self._model_msg, interval=60,
+                )
+                return False
+        if not self._entry_gate:
             return True
         try:
             return self._check_entry_gate(pair, amount, rate, current_time, side)
         except Exception as exc:
-            logger.warning("[GATE] 入场闸门判定异常，默认放行: %s", exc)
-            return True
+            logger.warning("[GATE] 入场闸门判定异常，拒绝本次入场（fail-closed）: %s", exc)
+            return False
 
     def _check_entry_gate(self, pair: str, amount: float, rate: float,
                           current_time: datetime, side: str) -> bool:
@@ -822,6 +1142,9 @@ class BtcDynamicSell(IStrategy):
         allow, action, reason = evaluate_entry_gate(
             now_utc, rate, side, today_open, state,
             max_hours=self._gate_max_hours, max_deviation=self._gate_max_deviation,
+            require_open=True,
+            reentry_cooldown_min=self._reentry_cooldown_min,
+            reentry_max_per_day=self._reentry_max_per_day,
         )
         if allow:
             if action == "allow_exit_today":
@@ -837,6 +1160,12 @@ class BtcDynamicSell(IStrategy):
                     f"限制 {self._gate_max_hours:g}小时 / {self._gate_max_deviation * 100:g}%）",
                 )
             return True
+        if action in ("no_open", "exit_today_limit", "exit_today_cooldown"):
+            self._gate_log(
+                f"{action}-{today_str}",
+                f"{bj_now_str(now_utc)} 拒绝 {side} {pair} 数量={amount:.6f} 价格={rate:.2f}：{reason}",
+            )
+            return False
         if action == "abandon":
             state["abandoned_date"] = today_str
             state["abandoned_reason"] = reason
@@ -851,8 +1180,9 @@ class BtcDynamicSell(IStrategy):
             )
             logger.warning(
                 "[GATE] 已写入状态文件(%s)，今日(%s UTC)后续不再尝试首次建仓；"
-                "若今日发生平仓，后续再入场不受该限制",
+                "若今日发生平仓，后续再入场仅受冷却 %.0f 分钟与当日最多 %d 次限制",
                 self._state_path, today_str,
+                self._reentry_cooldown_min, self._reentry_max_per_day,
             )
             return False
         # abandoned_before：此前已放弃当日首次建仓
