@@ -14,7 +14,7 @@
   - 如果服务器自身有代理（如 Clash 127.0.0.1:7890），保持配置默认即可；
   - 如果代理地址不同，启动时用 `BTC_PROXY=http://代理IP:端口` 覆盖；
   - 如果服务器可直连，用 `BTC_PROXY=none` 覆盖（同时把配置里的代理字段清空/使用覆盖）。
-- 币安合约 API key / secret 已内置在生产配置 `user_data/config_btc_dynamic_1d_live.json` 中（随仓库提交）；只需确认该 key 的 IP 白名单包含服务器（或代理）出口 IP。
+- 币安合约 API key / secret 等凭据只保存在**本地与服务器**的生产配置 `user_data/config_btc_dynamic_1d_live.json` 中，**不随仓库提交**；部署/变更后需手动 `scp` 到服务器（见第 3 节），并确认该 key 的 IP 白名单包含服务器（或代理）出口 IP。
 
 ## 1. 获取代码
 
@@ -45,13 +45,24 @@ bash user_data/btc_dynamic_sell/install_linux.sh
 # .venv/bin/python -m freqtrade install-ui
 ```
 
-## 3. 生产配置（已随仓库提交，无需手工填写）
+## 3. 生产配置（不入库，部署时手动同步）
 
-`user_data/config_btc_dynamic_1d_live.json` 已入库并配置为直接上生产：
+`user_data/config_btc_dynamic_1d_live.json` 含币安 API key/secret、邮箱授权码、飞书 webhook 与 API 登录口令，**已从 Git 仓库移除并加入 `.gitignore`，不会随 `git clone` / `git pull` 下发**。配置文件只保存在本机（`E:\git\freqtrade\user_data\`）与服务器上；每次首次部署、换机或修改配置后，必须手动同步：
 
-- `dry_run: false`、币安 API key/secret、邮箱授权码（`btc_alert.email.password`）、飞书 webhook、入场闸门/数据质量/告警参数全部就绪；
-- `install_linux.sh` 会校验该文件存在并设权限 600；克隆后**无需复制模板、无需 export 密码**；
-- 旧模板 `config_btc_dynamic_1d_live.example.json` 已移除，只保留这一份生产配置。
+```powershell
+# Windows 本机执行（按实际服务器用户/IP 调整）
+scp user_data\config_btc_dynamic_1d_live.json <user>@<服务器IP>:/opt/git/freqtrade/user_data/
+# 9002 监控页也会读取 user_data/webserver_config.json（含代理与 API 口令）
+scp user_data\webserver_config.json <user>@<服务器IP>:/opt/git/freqtrade/user_data/
+```
+
+```bash
+# 服务器上收紧权限（必须）
+cd /opt/git/freqtrade
+chmod 600 user_data/config_btc_dynamic_1d_live.json user_data/webserver_config.json
+```
+
+> 提醒：**不要把配置文件、密钥、数据库发给 GitHub**（仓库为 public）。`git status` 应看不到这些文件；如服务器缺配置，启动会失败或日志提示配置不存在，此时从本机 scp 即可。
 
 仅在以下情况需要调整：
 

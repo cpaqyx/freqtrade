@@ -23,7 +23,7 @@
 | `user_data/data/binance/futures/` | 币安真实永续数据：1d/1h futures、1h mark、1h funding_rate（2019-09 起，已下载至最新） |
 | `user_data/config_btc_dynamic_1d_qlib_alignment.json` | qlib 对齐回测配置（合成同源数据、fee=0.00035、rolling、ignore_stake_limits=true） |
 | `user_data/config_btc_dynamic_1d_backtest_real.json` | 真实永续数据回测配置 |
-| `user_data/config_btc_dynamic_1d_live.json` | 实盘/dry-run 生产配置（已入库，含 API key/secret、邮箱授权码、飞书 webhook；克隆后可直接运行） |
+| `user_data/config_btc_dynamic_1d_live.json` | 实盘/dry-run 生产配置（**本地保存、不入库**，含 API key/secret、邮箱授权码、飞书 webhook；部署时手动 `scp` 到服务器） |
 | `scripts/btc_dynamic_sell/export_qlib_models.py` | 从 qlib 导出/重训 302 个模型与 registry（需 qlib 的 `.venv`） |
 | `scripts/btc_dynamic_sell/build_qlib_alignment_data.py` | 生成 qlib 同源合成永续数据 |
 | `scripts/btc_dynamic_sell/compare_qlib.py` | freqtrade 回测交易与 qlib `strategy_trades.csv` 逐笔对比 |
@@ -127,8 +127,8 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 
 ## 4. 实盘/dry-run 说明
 
-配置：`user_data/config_btc_dynamic_1d_live.json`（**已入库，生产就绪**）
-- 已内置生产凭据（币安 API key/secret、邮箱授权码、飞书 webhook），默认 `dry_run=false` 直接实盘；需要模拟盘时使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）即可，无需改配置。
+配置：`user_data/config_btc_dynamic_1d_live.json`（**本地保存、不入库**；首次部署或改配置后手动 `scp` 到服务器，见 `LINUX_DEPLOY.md` 第 3 节）
+- 生产凭据（币安 API key/secret、邮箱授权码、飞书 webhook）仅保存在本地与服务器的该配置文件中，不提交 GitHub；默认 `dry_run=false` 直接实盘；需要模拟盘时使用 `start_dryrun.bat` / `start_dryrun.sh`（强制 `--dry-run`）即可，无需改配置。
 - 永续合约：`trading_mode=futures`，`margin_mode=isolated`，交易对 `BTC/USDT:USDT`，`leverage()` 默认 1.0，可用配置 `btc_leverage` 调整（如 `btc_leverage=5.0` 为 5x，受交易所上限约束）；当前实盘配置为固定保证金 `stake_amount=60`、`btc_leverage=5.0`（名义约 300 USDT）、`tradable_balance_ratio=1.0`。
 - 代理：配置内置 `httpsProxy`/`wsProxy=http://127.0.0.1:7890` 与 `http_proxy`/`https_proxy`/`btc_update_proxy`；如目标服务器代理不同，启动时用 `BTC_PROXY=<代理URL>` 或 `BTC_PROXY=none`（直连）覆盖，无需改文件（运行时配置会写入 `.runtime_config_btc_dynamic_live.json`）。`webserver_config.json` 的代理需单独修改。
 - 显示货币：`fiat_display_currency=""`（留空，界面/API 直接以 USDT 显示）。服务器访问不到 CoinGecko 时，若仍配置 `USD`，freqUI 轮询 `/api/v1/profit|balance|...` 会在请求线程内反复重试 CoinGecko（超时可达 120s）并占用 SQLite 连接，最终连接池耗尽（`QueuePool limit of size 5 overflow 10 reached`），主循环 `update_trades_without_assigned_fees` 等 DB 操作超时抛 `sqlalchemy.exc.TimeoutError` 导致进程退出重启。除关闭法币换算外，`freqtrade/persistence/models.py` 已将文件型 SQLite 连接池从默认 5+10 提升为 `pool_size=20, max_overflow=40, pool_timeout=60s`（并设 sqlite `timeout=30s`）。

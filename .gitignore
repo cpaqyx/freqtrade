@@ -169,3 +169,10 @@ docker-compose.override.yml
 
 # 本地工具数据
 .workbuddy/
+
+# ==== 私有配置 / 凭据 / 交易数据：一律不入库（本地保留，部署时手动 scp 到服务器） ====
+user_data/**/*.json
+user_data/**/*.sqlite
+user_data/**/*.sqlite-*
+user_data/**/*.csv
+check/check_freqtrade.py
