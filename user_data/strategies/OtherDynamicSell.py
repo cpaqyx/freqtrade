@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from user_data.common.sleeve import RollingSleeve  # noqa: E402
 from user_data.other_dynamic_sell.alerting import AlertManager, AlertWatcher  # noqa: E402
 from user_data.other_dynamic_sell.entry_gate import evaluate_entry_gate  # noqa: E402
 from user_data.other_dynamic_sell.exits import exit_decision, find_first_exit  # noqa: E402
@@ -180,6 +181,36 @@ class OtherDynamicSell(IStrategy):
         self._data_msg = ""
         self._exit_replay_log_key: str | None = None
         self._warn_log_last: dict[str, float] = {}
+
+        # ---- 按币种独立滚仓保证金账本（live/dry-run；回测不启用）----
+        self._sleeve_enabled = bool(config.get("ds_sleeve_enabled", False))
+        raw_stake = config.get("stake_amount")
+        try:
+            sleeve_initial = (
+                float(raw_stake)
+                if raw_stake is not None and str(raw_stake).strip().lower() != "unlimited"
+                else 0.0
+            )
+        except (TypeError, ValueError):
+            sleeve_initial = 0.0
+        sleeve_cfg = config.get("ds_sleeve_file")
+        if sleeve_cfg:
+            sp = Path(str(sleeve_cfg))
+            sleeve_path = sp if sp.is_absolute() else ROOT / sp
+        else:
+            sleeve_path = self._funding_csv.parent / "sleeve.json"
+        self._sleeve = RollingSleeve(
+            sleeve_path,
+            enabled=self._sleeve_enabled,
+            initial=sleeve_initial,
+            floor=float(config.get("ds_sleeve_floor", 20.0) or 20.0),
+            cap_mult=float(config.get("ds_sleeve_cap_mult", 1.5) or 1.5),
+        )
+        if self._sleeve_enabled:
+            try:
+                self._sleeve.ensure()
+            except Exception as exc:
+                logger.warning("[SLEEVE] 初始化失败: %s", exc)
 
     # ------------------------------------------------------------------ 实盘数据自动刷新
     def _ensure_live_updater(self) -> None:
@@ -698,6 +729,46 @@ class OtherDynamicSell(IStrategy):
             cap = 1.0
         return max(1.0, min(cap, float(self._leverage)))
 
+    def custom_stake_amount(self, pair: str, current_time: datetime, current_rate: float,
+                            proposed_stake: float, min_stake: float | None, max_stake: float,
+                            leverage: float, entry_tag: str | None, side: str, **kwargs) -> float:
+        if not self._sleeve_enabled:
+            return proposed_stake
+        try:
+            if self._is_backtest():
+                return proposed_stake
+        except Exception:
+            pass
+        target, note = self._sleeve.resolve_entry_stake()
+        if target is None:
+            self._warn_throttled(
+                "sleeve_reject", "[SLEEVE] %s 拒绝开仓：%s（检查 %s）",
+                pair, note, self._sleeve.path, interval=600.0,
+            )
+            return 0.0
+        if note:
+            self._warn_throttled(
+                "sleeve_note", "[SLEEVE] %s: %s", pair, note, interval=600.0,
+            )
+        if min_stake is not None and target < float(min_stake):
+            self._warn_throttled(
+                "sleeve_min", "[SLEEVE] %s 目标保证金 %.2f 低于交易所最小 %.2f，拒绝开仓",
+                pair, target, float(min_stake), interval=600.0,
+            )
+            return 0.0
+        if max_stake is not None and target > float(max_stake) + 1e-8:
+            self._warn_throttled(
+                "sleeve_avail",
+                "[SLEEVE] %s 目标保证金 %.2f 超过当前可用 %.2f，拒绝开仓（不自动缩小仓位以保持分币独立，请保留缓冲或加资）",
+                pair, target, float(max_stake), interval=300.0,
+            )
+            return 0.0
+        self._warn_throttled(
+            "sleeve_entry", "[SLEEVE] %s 本次开仓保证金=%.2f USDT（账本 %s）",
+            pair, target, self._sleeve.path, interval=60.0, level="info",
+        )
+        return float(target)
+
     # ------------------------------------------------------------------ 平仓（qlib base 止损）
     def _is_backtest(self) -> bool:
         try:
@@ -994,6 +1065,14 @@ class OtherDynamicSell(IStrategy):
             self._log_trade_filled(pair, trade, order, current_time)
         except Exception:
             logger.exception("[TRADE] 记录成交日志失败")
+        try:
+            if (self._sleeve_enabled and order.ft_order_side != trade.entry_side
+                    and not trade.is_open):
+                self._sleeve.record_close(
+                    int(trade.id), float(trade.close_profit_abs or 0.0)
+                )
+        except Exception:
+            logger.exception("[SLEEVE] 平仓结算记录失败")
         try:
             if self._watcher is not None:
                 self._watcher.on_order_success()

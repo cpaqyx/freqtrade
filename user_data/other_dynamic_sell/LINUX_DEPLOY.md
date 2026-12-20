@@ -155,6 +155,44 @@ tail -f logs/other_eth_live_stdout.log logs/other_eth_live_stderr.log
 tail -f logs/other_dynamic_eth_live_data.log
 ```
 
+## 5.1 按币种独立滚仓（sleeve）与手动加资
+
+配置键（BTC 用 `btc_sleeve_*`，其他币种用 `ds_sleeve_*`）：
+
+```json
+"stake_amount": 70,                  // 仅作首次建账的初始保证金；开启 sleeve 后实际以 sleeve.json 为准
+"ds_leverage": 5.0,
+"tradable_balance_ratio": 1.0,
+"ds_sleeve_enabled": true,
+"ds_sleeve_floor": 20.0,             // 低于此值暂停该币种开仓
+"ds_sleeve_cap_mult": 1.5            // cap = 初始 stake_amount × 1.5；盈利超出部分转 reserve
+```
+
+账本文件（首次启动自动创建；BTC 在 `data_btc_live`，其他币种在 `data_other_live/<coin>`）：
+
+```text
+user_data/data_btc_live/sleeve.json
+user_data/data_other_live/eth/sleeve.json
+user_data/data_other_live/bnb/sleeve.json
+```
+
+示例：
+
+```json
+{
+  "balance": 70.0,   // 下一次开仓保证金；手动加资/减资直接改这里
+  "floor": 20.0,     // 手动可改：低于该值暂停开仓
+  "cap": 105.0,      // 手动可改：单币保证金上限；加资后若 balance 超过 cap 请同步调大 cap
+  "reserve": 0.0,    // 自动维护：超出 cap 的盈利记录
+  "last_trade_id": 0 // 自动维护：已结算 trade id，勿手改
+}
+```
+
+- 平仓后策略在 `order_filled` 里把 `trade.close_profit_abs`（已含手续费与资金费）滚入 `balance`，下一笔开仓自动使用新值，日志 tag `[SLEEVE]`。
+- 手动加资：先向合约账户充值，再编辑对应 `sleeve.json` 的 `balance`（加多少就加多少）；如超过 `cap` 同步改大 `cap`。保存即生效（下一次信号读取），无需重启服务；建议在空仓时修改。
+- 账本损坏会拒绝开仓（fail-closed）并打日志，不会静默重建；请保证 JSON 格式合法，改前可 `cp sleeve.json sleeve.json.bak`。
+- 手工减资/抽利润：把 `balance` 改小（或把 `cap` 改小，之后盈利自动进 `reserve`），并把资金从合约账户转出即可。
+
 ## 6. 数据与辅助数据
 
 - 首次无 CSV 时 `start_live.sh` 启动前会全量拉取资金费率（2019-09-01 起）与恐慌贪婪；

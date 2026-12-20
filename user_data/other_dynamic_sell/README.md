@@ -64,6 +64,9 @@ T 日收盘出信号、T+1 开盘入场；1x 单边单仓；动态止损（MA6 �
 | `ds_max_funding_age_hours` / `ds_max_fg_age_days` | `24` / `2` | 辅助数据过期阈值（过期 fail-closed 禁止新入场） |
 | `ds_auto_update` / `ds_update_interval_sec` | `true` / `900` | 策略内辅助数据自动刷新线程 |
 | `ds_alert` | 同 BTC `btc_alert` | 飞书 + 阿里云邮箱（收件人 `cpaqyx@gmail.com`）、监控与重复提醒参数 |
+| `ds_sleeve_enabled` | `false` | 按币种独立滚仓开关（live/dry-run 生效；回测忽略）；开启后每币种使用 `user_data/data_other_live/<coin>/sleeve.json` |
+| `ds_sleeve_floor` / `ds_sleeve_cap_mult` | `20` / `1.5` | 滚仓下限（低于暂停开仓）与上限倍数（初始 `stake_amount` × 1.5，盈利超出转入 `reserve`） |
+| `ds_sleeve_file` | 默认数据目录下 `sleeve.json` | 可显式覆盖账本路径 |
 
 三币 `registry.live`：`eth` = `quarter_v6/2026-Q4`；`sol` = `quarter_v6/2026-Q4`；`bnb` = `month/2026-12`；
 三币均另导出 `annual/2026` 作为备选折（`alternates`）。模型有效期均到 **2026-12-31**。
@@ -204,7 +207,7 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
 
 ## 5. 实盘 / dry-run 说明
 
-- 配置：`user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json`（本地生成、不入库；`dry_run=false`、`ds_entry_gate=true`、`ds_alert` 同 BTC）。当前 ETH 实盘为 `stake_amount=45`（保证金 45 USDT）、`ds_leverage=5.0`（名义约 225 USDT）、`tradable_balance_ratio=1.0`，与 BTC（保证金 60、5x）共用合约账户，合计占用 105 USDT；账户余额仅约 $105 时手续费/资金费几乎无缓冲，需额外充值或下调两边保证金。
+- 配置：`user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json`（本地生成、不入库；`dry_run=false`、`ds_entry_gate=true`、`ds_alert` 同 BTC）。当前建议按 $285 权益分配：BTC 105、ETH 70、BNB 40（均为 5x 杠杆、`tradable_balance_ratio=1.0`、开启独立滚仓 sleeve），合计保证金占用 215 USDT（约 75%），保留约 70 USDT 手续费/资金费/止损缓冲；若账户权益变化，按上述比例或改 `sleeve.json` 调整。
   - API 端口：`eth` 8087、`sol` 8088、`bnb` 8089，均监听 `0.0.0.0`，登录账号见配置 `api_server.username/password`（独立强口令）。
   - 三个策略共用同一 Binance API key/邮箱/飞书（`bot_name` 分别 `other_dynamic_sell_<coin>_live`，告警标题带币种区分）；同账户多币种同时实盘的保证金/持仓会共享账户权益，上线前请按资金规模评估。
 - 代理：配置内置 `http://127.0.0.1:7890`；Linux 启动可用 `DS_PROXY=http://ip:port` 或 `DS_PROXY=none` 覆盖（写入运行时配置，不改仓库文件）。
@@ -217,6 +220,10 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
   `logs/other_dynamic_<coin>_live_data.log`（辅助数据），`logs/other_<coin>_data_update.log`（timer）；
   策略输出 `[DATA]`、`[SIGNAL]`、`[GATE]`、`[ACCOUNT]`、`[TRADE]`、`[MODEL]`、`[EXIT]`、`[ALERT]`。
 - 状态文件：入场闸门状态 `ds_live_state_file`（默认与 `ds_coin` 相关），DB `tradesv3_other_dynamic_<coin>_live.sqlite`。
+- **按币种独立滚仓（sleeve）**：开启 `ds_sleeve_enabled=true` 后，开仓保证金由账本 `user_data/data_other_live/<coin>/sleeve.json` 的 `balance` 决定（不再固定 `stake_amount`，`stake_amount` 仅作首次建账的初始值）；平仓后净盈亏（含手续费/资金费）自动滚入 `balance`，超过 `cap` 的部分转入 `reserve`（仅记账，资金仍在合约账户作缓冲），低于 `floor` 暂停该币种开仓并告警日志。日志前缀 `[SLEEVE]`。
+  - **手动加资/减资**：直接编辑对应 `sleeve.json` 的 `balance`（例如加 50 就改为当前值 +50；若超过原 `cap`，同步把 `cap` 改大）。保存后下一次开仓读取生效，无需重启；请保持 JSON 合法，文件损坏时策略会 fail-closed 拒绝开仓而不会覆盖重建。`last_trade_id`/`reserve` 由程序维护，请勿手改；不要删除文件（删除后按 `stake_amount` 重新建账，会丢失滚仓累积）。
+  - 三个币种当前建议初始账本：BTC 105 / ETH 70 / BNB 40（5x），合计 215，账户 285 留 70 缓冲；账本字段示例：`balance=70, floor=20, cap=105`（ETH）。
+- BTC 策略（`BtcDynamicSell`）对应配置键为 `btc_sleeve_enabled` / `btc_sleeve_floor` / `btc_sleeve_cap_mult`，账本在 `user_data/data_btc_live/sleeve.json`。
 - 模型过期只告警不拦截（`model_expired`），建议年底前后导出 2027 折并更新 `registry.live`（或配置 `ds_scheme/ds_fold` 切到备选折）。
 
 ## 6. 风险提示
