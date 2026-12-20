@@ -63,11 +63,19 @@ def init_db(db_url: str) -> None:
         )
     # Take care of thread ownership
     if db_url.startswith("sqlite://"):
-        kwargs.update(
-            {
-                "connect_args": {"check_same_thread": False},
-            }
-        )
+        connect_args: dict[str, Any] = {"check_same_thread": False}
+        if db_url != "sqlite://":
+            # 多线程（API 请求 + 主循环）访问文件型 SQLite 时，默认 QueuePool(5+10)
+            # 在并发/慢请求下容易耗尽并导致主循环 TimeoutError 退出。
+            connect_args["timeout"] = 30
+            kwargs.update(
+                {
+                    "pool_size": 20,
+                    "max_overflow": 40,
+                    "pool_timeout": 60,
+                }
+            )
+        kwargs.update({"connect_args": connect_args})
 
     try:
         engine = create_engine(db_url, future=True, **kwargs)

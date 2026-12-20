@@ -4,7 +4,7 @@
   "stake_currency": "USDT",
   "stake_amount": 60,
   "tradable_balance_ratio": 1.0,
-  "fiat_display_currency": "USD",
+  "fiat_display_currency": "",
   "dry_run": false,
   "dry_run_wallet": 10000,
   "cancel_open_orders_on_exit": true,
