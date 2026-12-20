@@ -198,7 +198,9 @@ class OtherDynamicSell(IStrategy):
             sp = Path(str(sleeve_cfg))
             sleeve_path = sp if sp.is_absolute() else ROOT / sp
         else:
-            sleeve_path = self._funding_csv.parent / "sleeve.json"
+            sleeve_path = self._funding_csv.parent / (
+                "sleeve_dryrun.json" if bool(config.get("dry_run")) else "sleeve.json"
+            )
         self._sleeve = RollingSleeve(
             sleeve_path,
             enabled=self._sleeve_enabled,
