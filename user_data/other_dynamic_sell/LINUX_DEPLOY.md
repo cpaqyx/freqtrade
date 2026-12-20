@@ -107,7 +107,7 @@ cd /opt/git/freqtrade
 DS_COIN=eth bash user_data/other_dynamic_sell/start_live.sh
 ```
 
-systemd 托管（模板在 `user_data/other_dynamic_sell/systemd/`，默认 `User=ubuntu Group=ubuntu`，按实际用户修改）：
+systemd 托管（模板在 `user_data/other_dynamic_sell/systemd/`，默认 `User=root Group=root`，按实际运行用户修改）：
 
 按币种启停（**只操作明确选择的币种，不会自动启动其他币种**；币种自动发现 `user_data/config_other_dynamic_1d_*_live.json`）：
 

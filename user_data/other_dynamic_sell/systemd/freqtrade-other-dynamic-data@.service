@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=ubuntu
-Group=ubuntu
+User=root
+Group=root
 WorkingDirectory=/opt/git/freqtrade
 Environment=DS_COIN=%i
 Environment=DS_CONFIG=/opt/git/freqtrade/user_data/config_other_dynamic_1d_%i_live.json

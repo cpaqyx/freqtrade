@@ -5,9 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# 按实际运行用户修改（如 ubuntu / root）
-User=ubuntu
-Group=ubuntu
+# 默认以 root 运行（与服务器现有 BTC/webserver 进程一致）；如需改为 ubuntu，请同步调整目录与配置归属
+User=root
+Group=root
 WorkingDirectory=/opt/git/freqtrade
 ExecStartPre=/bin/mkdir -p /opt/git/freqtrade/logs
 Environment=PYTHONUNBUFFERED=1
