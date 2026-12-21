@@ -862,16 +862,24 @@ def check_instance(spec):
         lines.append(api_line)
 
     # ---------- 4. 日志 ----------
-    stdout_age = None
-    if spec["stdout_log"].exists():
+    # freqtrade 的 Python logging 默认写 stderr，stdout 可能只有少量/空输出；两者取最新修改时间
+    log_age = None
+    for log_path in (spec["stdout_log"], spec["stderr_log"]):
+        if not log_path.exists():
+            continue
         try:
-            stdout_age = max(0.0, time.time() - spec["stdout_log"].stat().st_mtime)
+            age = max(0.0, time.time() - log_path.stat().st_mtime)
         except Exception:
-            stdout_age = None
-        if stdout_age is not None and svc_active and stdout_age > LOG_STALE_WARN_SEC:
-            add_warn(f"主日志已 {fmt_age(stdout_age)}未更新（{relpath(spec['stdout_log'])}）")
+            continue
+        if log_age is None or age < log_age:
+            log_age = age
+    if log_age is not None:
+        if svc_active and log_age > LOG_STALE_WARN_SEC:
+            add_warn(
+                f"日志已 {fmt_age(log_age)}未更新（{relpath(spec['stdout_log'])} / {relpath(spec['stderr_log'])}）"
+            )
     elif svc_active:
-        add_warn(f"主日志文件不存在: {relpath(spec['stdout_log'])}")
+        add_warn(f"日志文件不存在: {relpath(spec['stdout_log'])} / {relpath(spec['stderr_log'])}")
 
     cutoff = datetime.now() - timedelta(minutes=WINDOW_MIN)
     raw_errs = []
@@ -892,7 +900,7 @@ def check_instance(spec):
         add_warn(
             f"近 {WINDOW_MIN} 分钟网络/接口波动 {len(trans_errs)} 条（{error_samples(trans_errs)}；心跳正常时多为短暂网络问题）"
         )
-    log_meta = f"主日志 {fmt_age(stdout_age)}前更新" if stdout_age is not None else "主日志不存在"
+    log_meta = f"日志 {fmt_age(log_age)}前更新" if log_age is not None else "日志文件不存在"
     if errs:
         log_count = f"近{WINDOW_MIN}分钟 ERROR/CRITICAL {len(errs)} 条（网络{len(trans_errs)}，鉴权{len(auth_errs)}，其他{len(other_errs)}）"
     else:
