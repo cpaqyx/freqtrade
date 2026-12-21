@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily HtxDynamicSell aux data refresh (%i)
+
+[Timer]
+# 每天 UTC 00:10（北京时间 08:10）执行一次；HTX 资金费 8h 结算（00/08/16 UTC），到期才请求
+OnCalendar=*-*-* 00:10:00 UTC
+Persistent=true
+Unit=freqtrade-htx-dynamic-data@%i.service
+
+[Install]
+WantedBy=timers.target
