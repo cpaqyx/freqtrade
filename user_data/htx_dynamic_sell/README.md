@@ -189,6 +189,10 @@ sudo cp user_data/htx_dynamic_sell/systemd/freqtrade-htx-dynamic* /etc/systemd/s
 sudo systemctl daemon-reload
 sudo bash user_data/htx_dynamic_sell/services.sh start btc eth sol
 sudo bash user_data/htx_dynamic_sell/services.sh status
+
+# 修改代码或手动改 live 配置后，一键校验 + 重启 + 检查是否成功（默认重启当前已启用币种）
+sudo bash user_data/htx_dynamic_sell/reset.sh
+sudo bash user_data/htx_dynamic_sell/reset.sh btc        # 或指定币种 / all
 ```
 
 环境变量：`DS_COIN`（btc/eth/sol）、`DS_CONFIG`、`DS_PROXY`、`DS_API_PORT`、`DS_LISTEN_IP`、`DS_DB_URL`。
