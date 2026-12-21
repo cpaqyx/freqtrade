@@ -2,7 +2,8 @@
 # =============================================================================
 # BitgetDynamicSell 服务器一键部署脚本（首次部署 / 更新后重新部署）
 #
-# 流程：同步代码 -> 检查/安装 .venv 环境 -> 校验 live 配置(600) -> 按需调整代理
+# 注意：本脚本不执行任何 git 拉取/重置操作，代码更新请先手动 git pull / reset。
+# 流程：确认部署目录 -> 检查/安装 .venv 环境 -> 校验 live 配置(600) -> 按需调整代理
 #       -> 安装 systemd 单元 -> 策略加载校验 + Bitget 私有接口鉴权
 #       -> 同步资金费/恐贪辅助数据 -> 启动/重启服务并验证 /api/v1/ping
 #
@@ -17,7 +18,6 @@
 #   --no-start           只安装/校验/同步数据，不启动或重启 systemd 服务
 #   --dryrun             校验与数据同步后，前台运行指定币种 dry-run（模拟盘，不下真实订单）
 #   --reinstall-env      强制重新安装 Python 依赖（install_linux.sh）
-#   --reset-if-diverged  本地与 origin/develop 分叉且工作区干净时，执行 git reset --hard 对齐
 #   -h, --help           显示本帮助
 #
 # 环境变量：
@@ -25,7 +25,6 @@
 #   COINS="btc eth sol"          默认处理所有发现 live 配置的币种
 #   PROXY=auto                   代理：auto（直连优先，其次 127.0.0.1:7890，都失败保留原值）
 #                                | keep（不改配置）| none（直连）| http://ip:port
-#   REPO_URL / BRANCH            默认仓库地址 / develop
 #   PYTHON_BIN=python3.12        系统 Python（>= 3.12，用于创建/检查 .venv）
 # =============================================================================
 set -euo pipefail
@@ -50,13 +49,10 @@ _detect_app() {
 }
 
 APP_DIR="${APP_DIR:-$(_detect_app)}"
-REPO_URL="${REPO_URL:-https://github.com/cpaqyx/freqtrade.git}"
-BRANCH="${BRANCH:-develop}"
 PROXY="${PROXY:-auto}"
 MODE="start"
 COINS_ARG=()
 REINSTALL_ENV="${REINSTALL_ENV:-0}"
-RESET_IF_DIVERGED="${RESET_IF_DIVERGED:-0}"
 
 usage() {
     awk 'NR > 1 && /^#/ {sub(/^# ?/, ""); print; next} NR > 1 {exit}' "$0"
@@ -71,7 +67,6 @@ while [ $# -gt 0 ]; do
         --no-start|--setup-only) MODE="none" ;;
         --dryrun)                MODE="dryrun" ;;
         --reinstall-env)         REINSTALL_ENV=1 ;;
-        --reset-if-diverged)     RESET_IF_DIVERGED=1 ;;
         -h|--help)               usage; exit 0 ;;
         -*)                      die "未知参数: $1（--help 查看用法）" ;;
         *)                       COINS_ARG+=("$1") ;;
@@ -84,9 +79,9 @@ if [ "$(id -u)" -ne 0 ]; then
     if command -v sudo >/dev/null 2>&1 && [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/deploy.sh" ]; then
         echo "[INFO] 需要 root 权限，自动改用 sudo 执行 ..."
         exec sudo env \
-            APP_DIR="$APP_DIR" REPO_URL="$REPO_URL" BRANCH="$BRANCH" \
+            APP_DIR="$APP_DIR" \
             PROXY="$PROXY" COINS="${COINS:-}" PYTHON_BIN="${PYTHON_BIN:-}" \
-            REINSTALL_ENV="$REINSTALL_ENV" RESET_IF_DIVERGED="$RESET_IF_DIVERGED" \
+            REINSTALL_ENV="$REINSTALL_ENV" \
             bash "$SCRIPT_DIR/deploy.sh" "${ORIG_ARGS[@]}"
     fi
     die "需要 root 权限，请执行: sudo bash $0 ${ORIG_ARGS[*]:-}"
@@ -104,52 +99,26 @@ if [ -z "${PYTHON_BIN:-}" ]; then
     done
 fi
 [ -n "$PYTHON_BIN" ] || die "未找到 Python >= 3.12（请安装 python3.12 或设置 PYTHON_BIN）"
-command -v git >/dev/null 2>&1 || die "未安装 git"
-command -v systemctl >/dev/null 2>&1 || die "未找到 systemctl，本脚本仅支持 systemd Linux 服务器"
-
-# 1) 同步代码
-info "== 1/8 同步代码（$APP_DIR，分支 $BRANCH）=="
-if [ ! -d "$APP_DIR/.git" ]; then
-    mkdir -p "$(dirname "$APP_DIR")"
-    git clone -b "$BRANCH" "$REPO_URL" "$APP_DIR"
-    cd "$APP_DIR"
-else
-    cd "$APP_DIR"
-    dirty="$(git status --porcelain --untracked-files=no)"
-    if [ -n "$dirty" ]; then
-        die "仓库存在未提交的已跟踪文件改动，请先在 $APP_DIR 处理（git status）后重试：$dirty"
-    fi
-    cur_branch="$(git rev-parse --abbrev-ref HEAD)"
-    if [ "$cur_branch" != "$BRANCH" ]; then
-        info "当前分支 $cur_branch，切换到 $BRANCH ..."
-        git checkout "$BRANCH"
-    fi
-    git fetch origin "$BRANCH"
-    local_sha="$(git rev-parse HEAD)"
-    remote_sha="$(git rev-parse "origin/$BRANCH")"
-    if [ "$local_sha" = "$remote_sha" ]; then
-        info "代码已是最新（未更新）"
-    elif git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
-        git merge --ff-only "origin/$BRANCH"
-        info "已快进更新到 $(git log -1 --oneline)"
-    elif [ "$RESET_IF_DIVERGED" = "1" ]; then
-        info "本地与 origin/$BRANCH 分叉，执行 git reset --hard origin/$BRANCH（未跟踪的 live 配置不受影响）"
-        git reset --hard "origin/$BRANCH"
-    else
-        die "本地分支与 origin/$BRANCH 分叉（或有本地未推送提交），请人工处理；确认无本地提交需要保留时可加 --reset-if-diverged（不会删除未跟踪的 live 配置）"
-    fi
+# 1) 确认部署目录（不做任何 git 拉取/重置操作，代码更新请先手动执行）
+info "== 1/7 确认部署目录（$APP_DIR）=="
+[ -d "$APP_DIR" ] || die "仓库目录不存在: $APP_DIR（可用 APP_DIR=... 指定，代码请先手动更新）"
+cd "$APP_DIR"
+VERSION="未知（未获取到 git 版本）"
+if command -v git >/dev/null 2>&1 \
+    && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    VERSION="$(git log -1 --oneline 2>/dev/null || echo '未知（未获取到 git 版本）')"
 fi
-info "当前版本: $(git log -1 --oneline)"
+info "仓库目录: $APP_DIR | 当前版本: $VERSION（本脚本不更新代码）"
 
 STRATEGY_DIR="$APP_DIR/user_data/bitget_dynamic_sell"
 SCRIPTS_DIR="$APP_DIR/scripts/bitget_dynamic_sell"
 PY="$APP_DIR/.venv/bin/python"
 UNIT_DIR="${DS_UNIT_DIR:-/etc/systemd/system}"
-[ -f "$STRATEGY_DIR/BitgetDynamicSell.py" ] || die "仓库中未找到策略文件: $STRATEGY_DIR/BitgetDynamicSell.py"
-[ -f "$SCRIPTS_DIR/update_live_data.py" ] || die "仓库中未找到脚本: $SCRIPTS_DIR/update_live_data.py"
+[ -f "$STRATEGY_DIR/BitgetDynamicSell.py" ] || die "仓库中未找到策略文件: $STRATEGY_DIR/BitgetDynamicSell.py（请先手动更新代码）"
+[ -f "$SCRIPTS_DIR/update_live_data.py" ] || die "仓库中未找到脚本: $SCRIPTS_DIR/update_live_data.py（请先手动更新代码）"
 
 # 2) 运行环境
-info "== 2/8 检查运行环境（.venv）=="
+info "== 2/7 检查运行环境（.venv）=="
 env_ok=0
 if [ "$REINSTALL_ENV" != "1" ] && [ -x "$PY" ]; then
     if "$PY" -c "import freqtrade, lightgbm, ccxt, pandas, numpy, requests, talib" >/dev/null 2>&1; then
@@ -170,7 +139,7 @@ chmod +x "$STRATEGY_DIR"/*.sh "$SCRIPTS_DIR"/*.sh 2>/dev/null || true
 mkdir -p "$APP_DIR/logs"
 
 # 3) live 配置发现与校验
-info "== 3/8 检查 live 配置 =="
+info "== 3/7 检查 live 配置 =="
 discover_coins() {
     local f name
     for f in "$STRATEGY_DIR"/config_bitget_dynamic_1d_*_live.json; do
@@ -329,7 +298,7 @@ if not ok:
 PYEOF
 
 # 4) 代理（默认 auto）
-info "== 4/8 检查代理设置（PROXY=$PROXY）=="
+info "== 4/7 检查代理设置（PROXY=$PROXY）=="
 "$PY" - "$PROXY" "${SELECTED_CFG[@]}" <<'PYEOF'
 import json
 import os
@@ -424,7 +393,7 @@ for p in paths:
 PYEOF
 
 # 5) 安装 systemd 单元
-info "== 5/8 安装 systemd 单元（$UNIT_DIR）=="
+info "== 5/7 安装 systemd 单元（$UNIT_DIR）=="
 units_changed=0
 for u in freqtrade-bitget-dynamic@.service freqtrade-bitget-dynamic-data@.service freqtrade-bitget-dynamic-data@.timer; do
     src="$STRATEGY_DIR/systemd/$u"
@@ -444,7 +413,7 @@ done
 systemctl daemon-reload
 
 # 6) 策略加载 + Bitget 私有接口鉴权
-info "== 6/8 校验策略加载与 Bitget 鉴权 =="
+info "== 6/7 校验策略加载与 Bitget 鉴权 =="
 strategies_out="$("$PY" -m freqtrade list-strategies --strategy-path "$STRATEGY_DIR" 2>&1 || true)"
 if ! grep -q "BitgetDynamicSell" <<<"$strategies_out"; then
     die "策略加载失败（未在 list-strategies 输出中找到 BitgetDynamicSell）：
@@ -496,7 +465,7 @@ then
 fi
 
 # 7) 辅助数据（资金费 / 恐贪）
-info "== 7/8 同步辅助数据（资金费率 / 恐慌贪婪指数）=="
+info "== 7/7 同步辅助数据并启动服务 =="
 data_failed=()
 for c in "${SELECTED_LIST[@]}"; do
     cfg="$STRATEGY_DIR/config_bitget_dynamic_1d_${c}_live.json"
@@ -512,18 +481,18 @@ fi
 
 # 8) 启动 / 重启
 if [ "$MODE" = "none" ]; then
-    info "== 8/8 已按 --no-start 跳过服务启动 =="
+    info "== 已按 --no-start 跳过服务启动 =="
     echo "部署校验完成。可用以下命令启动/重启："
     echo "  sudo bash $STRATEGY_DIR/reset.sh ${SELECTED_LIST[*]}"
     exit 0
 fi
 
 if [ "$MODE" = "dryrun" ]; then
-    info "== 8/8 启动 ${SELECTED_LIST[0]} dry-run（前台运行，Ctrl+C 结束；模拟盘不下真实订单）=="
+    info "== 启动 ${SELECTED_LIST[0]} dry-run（前台运行，Ctrl+C 结束；模拟盘不下真实订单）=="
     exec env DS_COIN="${SELECTED_LIST[0]}" bash "$STRATEGY_DIR/start_dryrun.sh"
 fi
 
-info "== 8/8 启动/重启服务（${SELECTED_LIST[*]}）=="
+info "== 启动/重启服务（${SELECTED_LIST[*]}）=="
 if ! bash "$STRATEGY_DIR/reset.sh" "${SELECTED_LIST[@]}"; then
     echo
     bash "$STRATEGY_DIR/services.sh" status "${SELECTED_LIST[@]}" || true
@@ -536,7 +505,7 @@ cat <<EOF
 
 ========================================
 BitgetDynamicSell 部署完成（${SELECTED_LIST[*]}）
-版本: $(git log -1 --oneline)
+版本: $VERSION
 
 常用命令：
   查看状态:   bash $STRATEGY_DIR/services.sh status

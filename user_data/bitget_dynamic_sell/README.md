@@ -183,7 +183,7 @@ user_data\bitget_dynamic_sell\update_live_data.bat btc
 
 ### 服务器一键部署（`deploy.sh`）
 
-首次部署或更新代码后，在服务器上执行（**root**；非 root 会自动 `sudo` 重新执行）：
+`deploy.sh` **不执行任何 git 拉取/重置操作**，代码更新需先手动完成；首次部署或更新后，在服务器上执行（**root**；非 root 会自动 `sudo` 重新执行）：
 
 ```bash
 # 1) 本机（Windows Git Bash）上传 3 份 live 配置（含 Bitget 密钥，不入 Git）到服务器
@@ -192,24 +192,21 @@ scp user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_btc_live.json \
     user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_sol_live.json \
     root@<服务器IP>:/opt/git/freqtrade/user_data/bitget_dynamic_sell/
 
-# 2) 服务器上执行部署（自动 git 同步 -> 环境检查 -> 配置校验 -> 代理 -> systemd ->
-#    鉴权 -> 辅助数据同步 -> 启动/重启并验证 /api/v1/ping）
+# 2) 服务器上手动更新代码（按需处理本地改动/分叉）
 cd /opt/git/freqtrade
+git fetch origin develop && git merge --ff-only origin/develop
+
+# 3) 执行部署（目录检查 -> 环境检查 -> 配置校验 -> 代理 -> systemd ->
+#    鉴权 -> 辅助数据同步 -> 启动/重启并验证 /api/v1/ping）
 sudo bash user_data/bitget_dynamic_sell/deploy.sh            # 全部 3 个币种
 sudo bash user_data/bitget_dynamic_sell/deploy.sh btc        # 只处理 btc
 sudo bash user_data/bitget_dynamic_sell/deploy.sh --no-start # 只部署校验，不启动
 sudo bash user_data/bitget_dynamic_sell/deploy.sh --dryrun btc  # 前台 dry-run 冒烟
 ```
 
-若服务器尚未拉取新代码，可直接用引导命令（脚本会先 `git pull --ff-only origin develop`）：
-
-```bash
-sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/cpaqyx/freqtrade/develop/user_data/bitget_dynamic_sell/deploy.sh -o /tmp/bitget_deploy.sh && bash /tmp/bitget_deploy.sh'
-```
-
 说明：
+- 脚本不检查工作区是否干净（`pip install -e` 产生的 `freqtrade.egg-info/*` 改动不会阻塞部署）；
 - 代理默认 `PROXY=auto`（直连优先，其次 `127.0.0.1:7890`，都不通则保留配置原值；可设 `PROXY=keep|none|http://ip:port`），修改前自动备份 `*.json.bak`；
-- 若本地与 `origin/develop` 分叉，默认中止并提示；确认无本地提交需保留时可加 `--reset-if-diverged`（`git reset --hard origin/develop`，未跟踪的 live 配置不受影响）；
 - 配置校验：`key/secret/password` 非空、`margin_mode=isolated`、`strategy=BitgetDynamicSell`、模型 registry 存在、端口不冲突，并把配置权限收紧为 `600`；
 - 鉴权失败会在重启服务前中止（旧进程不受影响）；
 - 部署是幂等的，后续更新代码/配置后重复执行即可；只重启并验证可单独用 `reset.sh`。

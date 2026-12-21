@@ -2,31 +2,23 @@
 # =============================================================================
 # BitgetDynamicSell 服务器部署兼容入口（转发到 user_data/bitget_dynamic_sell/deploy.sh）
 #
-# 完整部署逻辑、参数与环境变量见：
-#   user_data/bitget_dynamic_sell/deploy.sh --help
+# 说明：本脚本与 deploy.sh 都不执行任何 git 操作，代码更新请先手动 git pull / reset。
 #
-# 若 /opt/git/freqtrade 尚未 clone，本脚本会先 clone 仓库再交给 deploy.sh；
-# 已 clone 时由 deploy.sh 自行 git fetch/快进、校验、同步数据并启动服务。
+# 用法（git 更新代码并上传 live 配置后执行）：
+#   sudo bash scripts/bitget_dynamic_sell/deploy_bitget.sh [选项/币种...]
+#   sudo bash user_data/bitget_dynamic_sell/deploy.sh [选项/币种...]
 #
-# 用法：
-#   sudo bash deploy_bitget.sh                 # 全量部署并启动/重启全部已配置币种
-#   sudo bash deploy_bitget.sh --no-start      # 只部署校验，不启动
-#   sudo bash deploy_bitget.sh --dryrun btc    # 前台运行 btc dry-run 冒烟
-#   sudo bash deploy_bitget.sh btc eth sol     # 指定币种
-#
-# 环境变量：APP_DIR（默认 /opt/git/freqtrade）、REPO_URL、BRANCH、COINS、PROXY
+# 完整参数见：user_data/bitget_dynamic_sell/deploy.sh --help
+# 环境变量：APP_DIR（默认 /opt/git/freqtrade）、COINS、PROXY
 # =============================================================================
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/git/freqtrade}"
-REPO_URL="${REPO_URL:-https://github.com/cpaqyx/freqtrade.git}"
-BRANCH="${BRANCH:-develop}"
-export APP_DIR REPO_URL BRANCH
+SCRIPT="$APP_DIR/user_data/bitget_dynamic_sell/deploy.sh"
 
-if [ ! -d "$APP_DIR/.git" ]; then
-    command -v git >/dev/null 2>&1 || { echo "[ERROR] 未安装 git" >&2; exit 1; }
-    mkdir -p "$(dirname "$APP_DIR")"
-    git clone -b "$BRANCH" "$REPO_URL" "$APP_DIR"
+if [ ! -f "$SCRIPT" ]; then
+    echo "[ERROR] 未找到 $SCRIPT，请先手动更新代码（并确认 APP_DIR）" >&2
+    exit 1
 fi
 
-exec bash "$APP_DIR/user_data/bitget_dynamic_sell/deploy.sh" "$@"
+exec env APP_DIR="$APP_DIR" bash "$SCRIPT" "$@"
