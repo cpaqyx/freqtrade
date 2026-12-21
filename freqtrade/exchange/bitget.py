@@ -64,11 +64,20 @@ class Bitget(Exchange):
         bitget has the following behaviour:
         * 1000 candles for up-to-date data
         * 200 candles for historic data (prior to a certain date)
+        Additionally, 1d candles (swap) are capped at 90 candles per request.
         :param timeframe: Timeframe to check
         :param candle_type: Candle type to use (spot, futures, funding_rate, ...)
         :param since_ms: Starting timestamp
         :return: Candle limit as integer
         """
+        if timeframe == "1d" and candle_type in (
+            CandleType.FUTURES,
+            CandleType.MARK,
+            CandleType.FUNDING_RATE,
+        ):
+            # ccxt options: swap maxLimitPerTimeframe 1d = 90
+            return 90
+
         timeframe_map = self._api.options["fetchOHLCV"]["maxRecentDaysPerTimeframe"]
         days = timeframe_map.get(timeframe, 30)
 
@@ -78,6 +87,49 @@ class Bitget(Exchange):
             return 1000
 
         return super().ohlcv_candle_limit(timeframe, candle_type, since_ms)
+
+    def load_leverage_tiers(self) -> dict[str, list[dict]]:
+        """
+        Bitget only exposes leverage tiers per symbol (900+ USDT swap markets).
+        Loading every market on startup is slow, so restrict loading to the configured pairs.
+        """
+        if not (
+            self.trading_mode == TradingMode.FUTURES
+            and self.exchange_has("fetchMarketLeverageTiers")
+            and not self.exchange_has("fetchLeverageTiers")
+        ):
+            return super().load_leverage_tiers()
+
+        pairs = list(
+            dict.fromkeys(
+                (self._config.get("exchange", {}).get("pair_whitelist") or [])
+                + (self._config.get("pairs") or [])
+            )
+        )
+        if not pairs:
+            return super().load_leverage_tiers()
+
+        tiers_cached = self.load_cached_leverage_tiers(self._config["stake_currency"]) or {}
+        tiers: dict[str, list[dict]] = {}
+        missing: list[str] = []
+        for pair in pairs:
+            if pair in tiers_cached:
+                tiers[pair] = tiers_cached[pair]
+            elif pair in self.markets:
+                missing.append(pair)
+
+        fetch_tiers = retrier(self._api.fetch_market_leverage_tiers, retries=API_RETRY_COUNT)
+        for pair in missing:
+            try:
+                tiers[pair] = fetch_tiers(pair)
+            except ccxt.BaseError as e:
+                logger.warning("Could not load leverage tiers for %s: %s", pair, e)
+
+        if missing and tiers:
+            merged = dict(tiers_cached)
+            merged.update(tiers)
+            self.cache_leverage_tiers(merged, self._config["stake_currency"])
+        return tiers
 
     def _convert_stop_order(self, pair: str, order_id: str, order: CcxtOrder) -> CcxtOrder:
         if order.get("status", "open") == "closed":

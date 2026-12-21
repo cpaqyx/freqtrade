@@ -1,0 +1,15 @@
+[Unit]
+Description=Update BitgetDynamicSell aux data (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/git/freqtrade
+Environment=DS_COIN=%i
+Environment=DS_CONFIG=/opt/git/freqtrade/user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_%i_live.json
+ExecStart=/opt/git/freqtrade/user_data/bitget_dynamic_sell/update_live_data.sh
+StandardOutput=append:/opt/git/freqtrade/logs/bitget_%i_data_update.log
+StandardError=append:/opt/git/freqtrade/logs/bitget_%i_data_update.log

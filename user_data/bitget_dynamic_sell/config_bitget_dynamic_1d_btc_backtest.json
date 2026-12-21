@@ -1,0 +1,102 @@
+{
+  "max_open_trades": 1,
+  "stake_currency": "USDT",
+  "stake_amount": "unlimited",
+  "tradable_balance_ratio": 1.0,
+  "fiat_display_currency": "USD",
+  "dry_run": true,
+  "dry_run_wallet": 10000,
+  "cancel_open_orders_on_exit": true,
+  "timeframe": "1d",
+  "trading_mode": "futures",
+  "margin_mode": "isolated",
+  "liquidation_buffer": 0.05,
+  "fee": 0.0006,
+  "unfilledtimeout": {
+    "entry": 10,
+    "exit": 10,
+    "exit_timeout_count": 0,
+    "unit": "minutes"
+  },
+  "entry_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0,
+    "check_depth_of_market": {
+      "enabled": false,
+      "bids_to_ask_delta": 1
+    }
+  },
+  "exit_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0
+  },
+  "exchange": {
+    "name": "bitget",
+    "key": "",
+    "secret": "",
+    "pair_whitelist": [
+      "BTC/USDT:USDT"
+    ],
+    "ccxt_config": {
+      "enableRateLimit": true,
+      "httpsProxy": "http://127.0.0.1:7890",
+      "wsProxy": "http://127.0.0.1:7890"
+    },
+    "ccxt_async_config": {
+      "enableRateLimit": true,
+      "httpsProxy": "http://127.0.0.1:7890",
+      "wsProxy": "http://127.0.0.1:7890",
+      "aiohttp_trust_env": true
+    },
+    "markets_refresh_interval": 5,
+    "password": ""
+  },
+  "pairlists": [
+    {
+      "method": "StaticPairList"
+    }
+  ],
+  "bot_name": "bitget_dynamic_sell_btc_backtest",
+  "initial_state": "running",
+  "force_entry_enable": false,
+  "internals": {
+    "process_throttle_secs": 5
+  },
+  "strategy": "BitgetDynamicSell",
+  "strategy_path": "user_data/bitget_dynamic_sell",
+  "user_data_dir": "user_data",
+  "data_dir": "user_data/data_bitget",
+  "http_proxy": "http://127.0.0.1:7890",
+  "https_proxy": "http://127.0.0.1:7890",
+  "$schema": "https://schema.freqtrade.io/schema.json",
+  "ds_alignment_mode": false,
+  "ds_model_mode": "live",
+  "ds_coin": "btc",
+  "ds_symbol": "BTCUSDT",
+  "ds_scheme": "annual",
+  "ds_fold": "2026",
+  "ds_model_root": "user_data/models/btc_dynamic_sell_btc",
+  "ds_funding_csv": "user_data/data_bitget_live/btc/funding_rate_BTCUSDT.csv",
+  "ds_fear_greed_csv": "user_data/data_bitget_live/btc/fear_greed_index.csv",
+  "ds_auto_update": false,
+  "ds_update_interval_sec": 900,
+  "ds_update_proxy": "http://127.0.0.1:7890",
+  "ds_leverage": 1.0,
+  "ds_entry_gate": true,
+  "ds_entry_gate_max_hours": 2,
+  "ds_entry_gate_max_deviation": 0.02,
+  "ds_reentry_cooldown_min": 30,
+  "ds_reentry_max_per_day": 1,
+  "ds_max_funding_age_hours": 24,
+  "ds_max_fg_age_days": 2,
+  "ds_account_log_interval_sec": 3600,
+  "ds_alert": {
+    "enabled": false
+  },
+  "ignore_stake_limits": true,
+  "ds_sleeve_enabled": false
+}
