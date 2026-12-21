@@ -30,7 +30,7 @@ user_data/bitget_dynamic_sell/
   history.py                    # 历史数据下载器（1d / 1h 真实标记价 / 资金费 / 恐贪）
   config_bitget_dynamic_1d_{btc,eth,sol}_{live,backtest}.json
   _run_coin.bat start_live.bat start_dryrun.bat update_live_data.bat menu.bat
-  _linux_common.sh start_live.sh start_dryrun.sh update_live_data.sh start_webserver.sh services.sh install_linux.sh reset.sh
+  _linux_common.sh start_live.sh start_dryrun.sh update_live_data.sh start_webserver.sh services.sh install_linux.sh deploy.sh reset.sh
   systemd/freqtrade-bitget-dynamic@.service  freqtrade-bitget-dynamic-data@.service  .timer
 
 scripts/bitget_dynamic_sell/
@@ -39,7 +39,7 @@ scripts/bitget_dynamic_sell/
   live_data_daemon.py           # 定时刷新守护（--once / --interval）
   launcher.py                   # 本机启动器（币种菜单/多币种）
   prepare_runtime_config.py     # 运行时配置生成（代理/端口/DB 覆盖）
-  deploy_bitget.sh              # 服务器一键安装/启动脚本
+  deploy_bitget.sh              # 服务器部署兼容入口（转发到 user_data/bitget_dynamic_sell/deploy.sh）
 
 user_data/data_bitget/futures/          # 回测数据：<SYMBOL>_USDT_USDT-1d-futures.feather 等
 user_data/data_bitget_live/<coin>/      # 运行期辅助数据：funding_rate_<SYMBOL>.csv、fear_greed_index.csv、
@@ -181,24 +181,63 @@ rem 更新辅助数据（资金费/恐贪）
 user_data\bitget_dynamic_sell\update_live_data.bat btc
 ```
 
-### Linux
+### 服务器一键部署（`deploy.sh`）
+
+首次部署或更新代码后，在服务器上执行（**root**；非 root 会自动 `sudo` 重新执行）：
+
+```bash
+# 1) 本机（Windows Git Bash）上传 3 份 live 配置（含 Bitget 密钥，不入 Git）到服务器
+scp user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_btc_live.json \
+    user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_eth_live.json \
+    user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_sol_live.json \
+    root@<服务器IP>:/opt/git/freqtrade/user_data/bitget_dynamic_sell/
+
+# 2) 服务器上执行部署（自动 git 同步 -> 环境检查 -> 配置校验 -> 代理 -> systemd ->
+#    鉴权 -> 辅助数据同步 -> 启动/重启并验证 /api/v1/ping）
+cd /opt/git/freqtrade
+sudo bash user_data/bitget_dynamic_sell/deploy.sh            # 全部 3 个币种
+sudo bash user_data/bitget_dynamic_sell/deploy.sh btc        # 只处理 btc
+sudo bash user_data/bitget_dynamic_sell/deploy.sh --no-start # 只部署校验，不启动
+sudo bash user_data/bitget_dynamic_sell/deploy.sh --dryrun btc  # 前台 dry-run 冒烟
+```
+
+若服务器尚未拉取新代码，可直接用引导命令（脚本会先 `git pull --ff-only origin develop`）：
+
+```bash
+sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/cpaqyx/freqtrade/develop/user_data/bitget_dynamic_sell/deploy.sh -o /tmp/bitget_deploy.sh && bash /tmp/bitget_deploy.sh'
+```
+
+说明：
+- 代理默认 `PROXY=auto`（直连优先，其次 `127.0.0.1:7890`，都不通则保留配置原值；可设 `PROXY=keep|none|http://ip:port`），修改前自动备份 `*.json.bak`；
+- 若本地与 `origin/develop` 分叉，默认中止并提示；确认无本地提交需保留时可加 `--reset-if-diverged`（`git reset --hard origin/develop`，未跟踪的 live 配置不受影响）；
+- 配置校验：`key/secret/password` 非空、`margin_mode=isolated`、`strategy=BitgetDynamicSell`、模型 registry 存在、端口不冲突，并把配置权限收紧为 `600`；
+- 鉴权失败会在重启服务前中止（旧进程不受影响）；
+- 部署是幂等的，后续更新代码/配置后重复执行即可；只重启并验证可单独用 `reset.sh`。
+
+### 启动/重启/校验（`reset.sh`）
+
+```bash
+sudo bash user_data/bitget_dynamic_sell/reset.sh            # 当前已启用/运行的币种
+sudo bash user_data/bitget_dynamic_sell/reset.sh btc eth    # 指定币种
+sudo bash user_data/bitget_dynamic_sell/reset.sh all        # 全部已发现币种
+```
+
+`reset.sh` 会先校验配置与 Python 语法、启用服务与数据定时器、重启 systemd 服务，并等待进程 active 且本地 `/api/v1/ping` 返回 200，失败时输出 `systemctl status` / `journalctl` / stderr 末尾（旧服务不会因校验失败被重启）。
+
+### Linux 手动命令（参考）
 
 ```bash
 # dry-run
 DS_COIN=btc bash user_data/bitget_dynamic_sell/start_dryrun.sh
 
-# 实盘（单实例锁 logs/bitget_dynamic_<coin>_live.lock）
+# 实盘前台（非 systemd；单实例锁 logs/bitget_dynamic_<coin>_live.lock）
 DS_COIN=btc bash user_data/bitget_dynamic_sell/start_live.sh
 
-# systemd（多币种）
+# systemd 单元安装（deploy.sh 已自动完成）
 sudo cp user_data/bitget_dynamic_sell/systemd/freqtrade-bitget-dynamic* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo bash user_data/bitget_dynamic_sell/services.sh start btc eth sol
 sudo bash user_data/bitget_dynamic_sell/services.sh status
-
-# 修改代码或手动改 live 配置后，一键校验 + 重启 + 检查是否成功（默认重启当前已启用币种）
-sudo bash user_data/bitget_dynamic_sell/reset.sh
-sudo bash user_data/bitget_dynamic_sell/reset.sh btc        # 或指定币种 / all
 ```
 
 环境变量：`DS_COIN`（btc/eth/sol）、`DS_CONFIG`、`DS_PROXY`、`DS_API_PORT`、`DS_LISTEN_IP`、`DS_DB_URL`。

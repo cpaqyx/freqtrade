@@ -1,202 +1,32 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Bitget 动态止损策略（BitgetDynamicSell）服务器一键安装/启动脚本
+# BitgetDynamicSell 服务器部署兼容入口（转发到 user_data/bitget_dynamic_sell/deploy.sh）
 #
-# 前提：3 份 live 配置已放到 /opt/git/freqtrade/user_data/bitget_dynamic_sell/
-#       （config_bitget_dynamic_1d_{btc,eth,sol}_live.json）
+# 完整部署逻辑、参数与环境变量见：
+#   user_data/bitget_dynamic_sell/deploy.sh --help
 #
-# 直接运行（默认：装好环境 + 校验鉴权 + 同步辅助数据 + 启动 BTC 实盘）：
-#     bash deploy_bitget.sh
+# 若 /opt/git/freqtrade 尚未 clone，本脚本会先 clone 仓库再交给 deploy.sh；
+# 已 clone 时由 deploy.sh 自行 git fetch/快进、校验、同步数据并启动服务。
 #
-# 可选参数：
-#     bash deploy_bitget.sh --no-start   # 只安装，不启动
-#     bash deploy_bitget.sh --dryrun     # 安装后前台跑 BTC dry-run（模拟盘）
-#     bash deploy_bitget.sh --setup-only # 同 --no-start
+# 用法：
+#   sudo bash deploy_bitget.sh                 # 全量部署并启动/重启全部已配置币种
+#   sudo bash deploy_bitget.sh --no-start      # 只部署校验，不启动
+#   sudo bash deploy_bitget.sh --dryrun btc    # 前台运行 btc dry-run 冒烟
+#   sudo bash deploy_bitget.sh btc eth sol     # 指定币种
 #
-# 可选环境变量：
-#     APP_DIR=/opt/git/freqtrade      仓库路径
-#     COINS="btc eth sol"             要启动的币种（默认只启动 btc）
-#     PROXY=auto|http://ip:port|none  代理（默认 auto：先直连探测，失败再试 127.0.0.1:7890）
+# 环境变量：APP_DIR（默认 /opt/git/freqtrade）、REPO_URL、BRANCH、COINS、PROXY
 # =============================================================================
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$SCRIPT_DIR/BitgetDynamicSell.py" ] && [ -d "$SCRIPT_DIR/../.." ]; then
-    DEFAULT_APP="$(cd "$SCRIPT_DIR/../.." && pwd)"     # 脚本就放在仓库 user_data/bitget_dynamic_sell/ 内
-else
-    DEFAULT_APP="/opt/git/freqtrade"                    # 脚本单独拷贝到任意位置运行
-fi
-APP_DIR="${APP_DIR:-$DEFAULT_APP}"
-STRATEGY_DIR="$APP_DIR/user_data/bitget_dynamic_sell"
-COINS="${COINS:-btc}"
-PROXY="${PROXY:-auto}"
+APP_DIR="${APP_DIR:-/opt/git/freqtrade}"
 REPO_URL="${REPO_URL:-https://github.com/cpaqyx/freqtrade.git}"
 BRANCH="${BRANCH:-develop}"
-PY="${APP_DIR}/.venv/bin/python"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-export PYTHON_BIN
+export APP_DIR REPO_URL BRANCH
 
-info() { printf '\033[32m[INFO]\033[0m %s\n' "$*"; }
-warn() { printf '\033[33m[WARN]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
-if [ "$(id -u)" = "0" ]; then SUDO=""; else SUDO="sudo"; fi
-
-MODE="start"
-case "${1:-}" in
-    --no-start|--setup-only) MODE="none" ;;
-    --dryrun)                MODE="dryrun" ;;
-    "" )                     MODE="start" ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
-    *) die "未知参数: $1（可用: --no-start | --dryrun）" ;;
-esac
-
-# 0) 基本检查
-command -v git >/dev/null || die "未安装 git"
-command -v "$PYTHON_BIN" >/dev/null || die "未安装 $PYTHON_BIN（需要 >= 3.12）"
-"$PYTHON_BIN" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)' \
-    || die "需要 Python >= 3.12，当前 $("$PYTHON_BIN" -V 2>&1)"
-[ -f "$STRATEGY_DIR/config_bitget_dynamic_1d_btc_live.json" ] \
-    || die "未找到配置文件 $STRATEGY_DIR/config_bitget_dynamic_1d_btc_live.json，请先把 live 配置复制到该目录"
-
-# 1) 拉取/更新代码
-info "== 1/5 更新代码 =="
 if [ ! -d "$APP_DIR/.git" ]; then
+    command -v git >/dev/null 2>&1 || { echo "[ERROR] 未安装 git" >&2; exit 1; }
     mkdir -p "$(dirname "$APP_DIR")"
     git clone -b "$BRANCH" "$REPO_URL" "$APP_DIR"
-else
-    cd "$APP_DIR"
-    [ "$(git rev-parse --abbrev-ref HEAD)" = "$BRANCH" ] || git checkout "$BRANCH"
-    git pull --ff-only origin "$BRANCH"
-fi
-cd "$APP_DIR"
-info "当前版本: $(git log -1 --oneline)"
-
-# 2) 安装环境（venv + 依赖 + lightgbm）
-info "== 2/5 安装运行环境（首次约 2~5 分钟）=="
-bash "$STRATEGY_DIR/install_linux.sh"
-
-# 3) 权限 + 自动选择代理（直连优先，其次 127.0.0.1:7890，都不通则保留配置原值）
-info "== 3/5 设置权限与代理（PROXY=$PROXY）=="
-chmod 600 "$STRATEGY_DIR"/config_bitget_dynamic_1d_*_live.json
-"$PY" - "$PROXY" <<'PYEOF'
-import glob, json, sys, urllib.request
-
-mode = sys.argv[1].strip()
-PINGS = (
-    "https://api.bitget.com/api/v2/public/time",
-)
-CANDIDATE = "http://127.0.0.1:7890"
-
-def ping(proxy):
-    handler = urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {})
-    opener = urllib.request.build_opener(handler)
-    for url in PINGS:
-        try:
-            with opener.open(url, timeout=8) as r:
-                if r.status == 200:
-                    return True
-        except Exception:
-            continue
-    return False
-
-if mode == "auto":
-    if ping(None):
-        chosen = ""                                  # 直连可用
-    elif ping(CANDIDATE):
-        chosen = CANDIDATE                           # 走本机代理
-    else:
-        print("[WARN] 直连与 127.0.0.1:7890 均探测失败，保留配置文件现有代理设置")
-        chosen = "keep"
-elif mode.lower() in ("none", "off", "direct"):
-    chosen = ""
-else:
-    chosen = mode
-
-for p in sorted(glob.glob("user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_*_live.json")):
-    if chosen == "keep":
-        break
-    d = json.load(open(p, encoding="utf-8"))
-    if chosen:
-        d["http_proxy"] = d["https_proxy"] = d["ds_update_proxy"] = chosen
-        for k in ("ccxt_config", "ccxt_async_config"):
-            d["exchange"].setdefault(k, {})
-            d["exchange"][k]["httpsProxy"] = d["exchange"][k]["wsProxy"] = chosen
-    else:
-        for k in ("http_proxy", "https_proxy", "ds_update_proxy"):
-            d[k] = ""
-        for k in ("ccxt_config", "ccxt_async_config"):
-            ex = d["exchange"].get(k) or {}
-            ex.pop("httpsProxy", None)
-            ex.pop("wsProxy", None)
-            d["exchange"][k] = ex
-    json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-print("生效代理:", ("直连" if chosen == "" else chosen))
-PYEOF
-chmod 600 "$STRATEGY_DIR"/config_bitget_dynamic_1d_*_live.json
-
-# 4) 校验策略加载 + Bitget 私有接口鉴权
-info "== 4/5 校验策略与 Bitget 鉴权 =="
-strategies_out="$("$PY" -m freqtrade list-strategies --strategy-path "$STRATEGY_DIR" 2>&1 || true)"
-grep -q "BitgetDynamicSell" <<<"$strategies_out" || die "BitgetDynamicSell 策略加载失败：$strategies_out"
-"$PY" - <<'PYEOF'
-import json, sys
-sys.path.insert(0, ".")
-from user_data.bitget_dynamic_sell.live_data import _bitget_exchange
-
-cfg = json.load(open("user_data/bitget_dynamic_sell/config_bitget_dynamic_1d_btc_live.json", encoding="utf-8"))
-ex = _bitget_exchange(cfg.get("ds_update_proxy"))
-ex.apiKey, ex.secret = cfg["exchange"]["key"], cfg["exchange"]["secret"]
-b = ex.fetch_balance()
-usdt = (b.get("total") or {}).get("USDT")
-print("Bitget fetch_balance: | USDT:", usdt)
-if usdt is None:
-    print("鉴权失败：请检查配置里的 key/secret/passphrase、API 权限与 IP 白名单", file=sys.stderr)
-    raise SystemExit(1)
-PYEOF
-
-# 5) 同步辅助数据（资金费 / 恐慌贪婪），已有 CSV 时只增量
-info "== 5/5 同步辅助数据 =="
-for c in btc eth sol; do
-    cfg="$STRATEGY_DIR/config_bitget_dynamic_1d_${c}_live.json"
-    [ -f "$cfg" ] || continue
-    "$PY" scripts/bitget_dynamic_sell/update_live_data.py --config "$cfg" --force \
-        || warn "$c 辅助数据刷新失败（策略启动后会自动重试，请检查网络/代理）"
-done
-
-info "安装完成。"
-
-if [ "$MODE" = "none" ]; then
-    cat <<EOF
-
-下一步（二选一）：
-  dry-run:  DS_COIN=btc bash $STRATEGY_DIR/start_dryrun.sh
-  实盘:     bash $0 && bash $STRATEGY_DIR/services.sh status
-EOF
-    exit 0
 fi
 
-if [ "$MODE" = "dryrun" ]; then
-    info "启动 BTC dry-run（Ctrl+C 退出，不下真实订单）"
-    exec env DS_COIN=btc bash "$STRATEGY_DIR/start_dryrun.sh"
-fi
-
-# 默认：安装 systemd 单元并启动实盘（默认只启动 BTC）
-info "启动实盘（币种: $COINS）"
-for u in freqtrade-bitget-dynamic@.service freqtrade-bitget-dynamic-data@.service freqtrade-bitget-dynamic-data@.timer; do
-    sed "s#/opt/git/freqtrade#${APP_DIR}#g" "$STRATEGY_DIR/systemd/$u" | $SUDO tee "/etc/systemd/system/$u" >/dev/null
-done
-$SUDO systemctl daemon-reload
-read -r -a coin_arr <<< "$COINS"
-$SUDO bash "$STRATEGY_DIR/services.sh" start "${coin_arr[@]}"
-echo
-$SUDO bash "$STRATEGY_DIR/services.sh" status "${coin_arr[@]}" || true
-cat <<EOF
-
-实盘已启动（$COINS）。日志：
-  tail -f $APP_DIR/logs/bitget_btc_live_stdout.log
-  journalctl -u freqtrade-bitget-dynamic@btc -f
-后续启停：
-  sudo bash $STRATEGY_DIR/services.sh start eth sol
-  sudo bash $STRATEGY_DIR/services.sh stop btc
-提醒：停进程不会平掉 Bitget 已开仓位；入场闸门只在每日北京时间 00:00~02:00 窗口首次建仓。
-EOF
+exec bash "$APP_DIR/user_data/bitget_dynamic_sell/deploy.sh" "$@"

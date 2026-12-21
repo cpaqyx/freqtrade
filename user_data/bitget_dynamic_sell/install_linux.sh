@@ -70,7 +70,7 @@ else
     echo "配置已就绪: $CFG (权限 600)"
 fi
 
-echo "安装完成。下一步:"
-echo "  1) 填写 exchange.secret 与 exchange.password（Bitget API Secret 与 Passphrase），config 保持 chmod 600"
-echo "  2) dry-run 验证: DS_COIN=btc bash user_data/bitget_dynamic_sell/start_dryrun.sh"
-echo "  3) 实盘: DS_COIN=btc bash user_data/bitget_dynamic_sell/start_live.sh（或 systemd 模板 freqtrade-bitget-dynamic@btc.service）"
+echo "安装完成。下一步（服务器 root）:"
+echo "  1) 上传/确认 3 份 live 配置（含 Bitget API key/secret/passphrase，不入 Git，chmod 600）"
+echo "  2) 一键部署校验并启动实盘: sudo bash user_data/bitget_dynamic_sell/deploy.sh"
+echo "  3) 仅校验+启动/重启:      sudo bash user_data/bitget_dynamic_sell/reset.sh [btc eth sol]"

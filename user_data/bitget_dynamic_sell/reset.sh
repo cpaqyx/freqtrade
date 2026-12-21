@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# 修改代码或手动修改 live 配置后，一键重启 Bitget 实盘服务并校验是否启动成功。
+# 修改代码/配置或首次部署后，一键校验并启动/重启 Bitget 实盘服务，检查是否启动成功。
 #
 # 用法（需 root）:
-#   sudo bash user_data/bitget_dynamic_sell/reset.sh            # 重启当前已启用/运行的币种
-#   sudo bash user_data/bitget_dynamic_sell/reset.sh btc        # 只重启 btc
-#   sudo bash user_data/bitget_dynamic_sell/reset.sh btc eth    # 重启 btc 与 eth
-#   sudo bash user_data/bitget_dynamic_sell/reset.sh all        # 重启全部已发现币种
+#   sudo bash user_data/bitget_dynamic_sell/reset.sh            # 启动/重启当前已启用/运行的币种
+#   sudo bash user_data/bitget_dynamic_sell/reset.sh btc        # 只处理 btc
+#   sudo bash user_data/bitget_dynamic_sell/reset.sh btc eth    # 处理 btc 与 eth
+#   sudo bash user_data/bitget_dynamic_sell/reset.sh all        # 处理全部已发现币种
 #
 # 说明:
-# - 重启前会校验 3 份 live 配置 JSON、策略/模块 Python 语法，并把配置权限收紧为 600；
+# - 启动/重启前会校验 3 份 live 配置 JSON、策略/模块 Python 语法，并把配置权限收紧为 600；
 # - start_live.sh 会用最新 live 配置重新生成运行时配置（.runtime_config_bitget_dynamic_<coin>_live.json）；
-# - 重启后会等待进程 active 并探测本地 API /api/v1/ping，最后打印每个币种是否成功；
+# - 启动/重启后会等待进程 active 并探测本地 API /api/v1/ping，最后打印每个币种是否成功；
+# - 会同时启用服务与数据定时器的开机自启；
 # - 重启进程不会平掉 Bitget 已开持仓；入场闸门只在每日 UTC 00:00~02:00（北京 08:00~10:00）窗口首次建仓。
 set -uo pipefail
 
@@ -133,8 +134,12 @@ if missing:
     raise SystemExit(f"缺少必需字段: {', '.join(missing)}")
 if not d.get("exchange", {}).get("key") or not d.get("exchange", {}).get("secret"):
     raise SystemExit("exchange.key / exchange.secret 为空")
+if not str(d.get("exchange", {}).get("password") or "").strip():
+    raise SystemExit("exchange.password（Bitget Passphrase）为空")
 if str(d.get("margin_mode", "")).lower() != "isolated":
     raise SystemExit(f"margin_mode 必须为 isolated（当前 {d.get('margin_mode')!r}）")
+if d.get("strategy") != "BitgetDynamicSell":
+    raise SystemExit(f"strategy 必须为 BitgetDynamicSell（当前 {d.get('strategy')!r}）")
 port = d.get("api_server", {}).get("listen_port")
 if not isinstance(port, int) or not (1 <= port <= 65535):
     raise SystemExit(f"api_server.listen_port 非法: {port!r}")
@@ -191,8 +196,9 @@ for c in $SELECTED; do
         echo "      [失败] $c 重启命令执行失败"
         continue
     fi
-    # 定时器若未启用则启用（正常应已启用）
+    # 定时器若未启用则启用（正常应已启用）；服务同时启用开机自启
     systemctl enable --now "$timer" >/dev/null 2>&1 || true
+    systemctl enable "$unit" >/dev/null 2>&1 || true
 
     ok=0 pid="" reason=""
     while [ $(( $(date +%s) - t0 )) -lt "$WAIT_SECS" ]; do
@@ -257,6 +263,6 @@ if [ "${#fail_coins[@]}" -gt 0 ]; then
     echo "提示：重启只影响进程，不会平掉 Bitget 已开持仓。"
     exit 1
 fi
-echo "[结果] 全部重启成功"
+echo "[结果] 全部处理成功"
 echo "提示：重启只影响进程，不会平掉 Bitget 已开持仓；入场闸门仅在每日 UTC 00:00~02:00（北京 08:00~10:00）允许首次建仓。"
 exit 0
