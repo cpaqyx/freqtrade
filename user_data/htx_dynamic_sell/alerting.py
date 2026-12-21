@@ -4,7 +4,7 @@
 - 后台发送队列：按 key 去重（默认 4 小时重复提醒一次）；恢复后发送恢复通知；
   发送失败的通道按退避间隔重试（最多 20 次）
 - 连通性监控 AlertWatcher（daemon 线程）：
-  * 每 probe_interval_sec（默认 300s）公有接口 ping（api.hbdm.com/api/v1/timestamp，走代理）
+  * 每 probe_interval_sec（默认 300s）公有接口 ping（api.hbdm.vn / api.hbdm.com 的 /api/v1/timestamp，走代理）
   * 每 private_probe_interval_sec（默认 900s）私有接口 fetch_balance（ccxt.htx，swap/cross）
   * 连续 network_stall_hours（默认 4h）没有任何成功通信 → 告警；恢复 → 恢复通知
   * 鉴权 / IP 白名单 / 签名错误 → 立即告警；其他余额/交易错误 → 5 分钟内持续或连续 3 次告警
@@ -483,16 +483,23 @@ class AlertWatcher:
         )
 
     def _probe_public(self) -> None:
-        url = "https://api.hbdm.com/api/v1/timestamp"
+        # ccxt htx 合约接口默认域名是 api.hbdm.vn；部分服务器能连 vn 但连不上 com，故两个都试
+        urls = (
+            "https://api.hbdm.vn/api/v1/timestamp",
+            "https://api.hbdm.com/api/v1/timestamp",
+        )
         proxies = {"http": self.proxy, "https": self.proxy} if self.proxy else None
-        try:
-            r = requests.get(url, timeout=10, proxies=proxies)
-            if r.status_code == 200:
-                self._mark_ok("公有ping")
-                return
-            self._last_error = f"公有ping HTTP {r.status_code}"
-        except Exception as exc:
-            self._last_error = f"公有ping失败: {type(exc).__name__}: {_truncate(str(exc), 200)}"
+        last_err = None
+        for url in urls:
+            try:
+                r = requests.get(url, timeout=10, proxies=proxies)
+                if r.status_code == 200:
+                    self._mark_ok("公有ping")
+                    return
+                last_err = f"公有ping HTTP {r.status_code} ({url})"
+            except Exception as exc:
+                last_err = f"公有ping失败: {type(exc).__name__}: {_truncate(str(exc), 200)}"
+        self._last_error = last_err or "公有ping失败"
         self._log_fail(f"网络探测失败: {self._last_error}")
 
     def _get_ccxt(self):

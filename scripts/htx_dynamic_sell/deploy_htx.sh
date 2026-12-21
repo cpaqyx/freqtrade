@@ -82,17 +82,24 @@ chmod 600 "$STRATEGY_DIR"/config_htx_dynamic_1d_*_live.json
 import glob, json, sys, urllib.request
 
 mode = sys.argv[1].strip()
-PING = "https://api.hbdm.com/api/v1/timestamp"
+# ccxt htx 合约接口默认走 api.hbdm.vn；部分服务器只能连 vn 连不上 com，两个都探测
+PINGS = (
+    "https://api.hbdm.vn/api/v1/timestamp",
+    "https://api.hbdm.com/api/v1/timestamp",
+)
 CANDIDATE = "http://127.0.0.1:7890"
 
 def ping(proxy):
-    try:
-        handler = urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {})
-        opener = urllib.request.build_opener(handler)
-        with opener.open(PING, timeout=8) as r:
-            return r.status == 200
-    except Exception:
-        return False
+    handler = urllib.request.ProxyHandler({"http": proxy, "https": proxy} if proxy else {})
+    opener = urllib.request.build_opener(handler)
+    for url in PINGS:
+        try:
+            with opener.open(url, timeout=8) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            continue
+    return False
 
 if mode == "auto":
     if ping(None):
