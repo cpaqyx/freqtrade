@@ -1,14 +1,14 @@
 """关键事件日志（建仓 / 调整止损 / 平仓 / 非正常平仓 / 异常 / 未建仓）。
 
 设计要点：
-- 所有币种（btc/eth/bnb/sol）共用同一个文件 ``logs/key_live.log``，写入时使用跨进程文件锁
-  （Linux ``fcntl.flock`` / Windows ``msvcrt``），每条/每块日志一次性 O_APPEND 写入，避免交叉；
+- 每个币种（交易对）写独立文件 ``logs/key_<coin>_live.log``（dry-run 为 ``key_<coin>_dryrun.log``），
+  写入时仍使用文件锁（Linux ``fcntl.flock`` / Windows ``msvcrt``），每条/每块日志一次性 O_APPEND 写入；
 - 每个币种进程有独立的交易状态文件（上次止损价、已记录平仓 trade id、待成交建仓依据），
-  存于各自数据目录；异常/未建仓的“一天一次”去重使用共享状态文件，跨进程、跨重启有效；
+  存于各自数据目录；异常/未建仓的“一天一次”去重使用该币种日志文件旁的状态文件，跨重启有效；
 - 每条关键日志同时通过 ``logger``（带 ``[KEY]`` 前缀）输出到普通日志，方便站点查看；
 - 普通日志 ERROR 及以上级别会由 :class:`KeyLogErrorHandler` 自动归类捕获为“异常”，
   同一类别（按北京时间自然日）只记录一次；自身输出（[KEY]）不会被再次捕获；
-- 每个自然日首次写入时把前一天的 ``key_live.log`` 轮转为 ``key_live.<日期>.log``，保留 N 天。
+- 每个自然日首次写入时把前一天的 ``key_<coin>_live.log`` 轮转为 ``key_<coin>_live.<日期>.log``，保留 N 天。
 """
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ class _FileLock:
 
 
 class KeyLogger:
-    """关键事件日志器（按币种一个实例，输出到共享的关键日志文件）。"""
+    """关键事件日志器（按币种一个实例，输出到该币种独立的关键日志文件）。"""
 
     NORMAL_EXIT_REASONS = {"entry_day_stop", "stop", "gap_open", "data_end"}
 
@@ -142,7 +142,8 @@ class KeyLogger:
             if not lp.is_absolute():
                 lp = ROOT / lp
         else:
-            lp = ROOT / "logs" / "key_live.log"
+            suffix = "dryrun" if self.dry_run else "live"
+            lp = ROOT / "logs" / f"key_{self.coin}_{suffix}.log"
         self.log_path = lp
         self.lock_path = self.log_path.with_name(self.log_path.name + ".lock")
         self.shared_state_path = self.log_path.with_name(self.log_path.name + ".state.json")
@@ -213,7 +214,7 @@ class KeyLogger:
             logger.warning("[KEY] 写入关键日志状态失败(%s): %s", self.state_path, exc)
 
     def _shared_once(self, key: str) -> bool:
-        """当天（北京时间）首次遇到 key 返回 True，并持久化到共享去重状态。"""
+        """当天（北京时间）本币种首次遇到 key 返回 True，并持久化到该币种去重状态。"""
         day = datetime.now(BJ_TZ).date().isoformat()
         cache_key = (day, key)
         with self._once_cache_lock:
