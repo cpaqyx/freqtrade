@@ -51,6 +51,52 @@ def compute_stop_series(open_, high, low, close, ma, e: int, k: int,
     return stop
 
 
+def current_stop(data: dict, e: int, k: int, short: bool, params: dict,
+                 entry_price: float | None = None, fallback_no_ma: bool = False) -> float:
+    """返回第 k 根 K 线（e<=k）适用的动态止损价（只使用截至 k-1 的已收盘收盘价）。
+
+    与 ``find_first_exit`` 的止损推进规则完全一致，但不判断是否触发平仓；
+    用于实盘关键日志记录“调整止损”事件。
+    """
+    if e < 0 or k < e:
+        raise ValueError("current_stop 需要 0 <= e <= k")
+    c = data["close"]
+    ma = data["ma"]
+    o = data["open"]
+    initial_stop_pct = float(params["initial_stop_pct"])
+    ratchet_step = float(params["ratchet_step"])
+    trail_pct = float(params["trail_pct"])
+    ma_buffer = float(params["ma_buffer"])
+    E = float(entry_price) if entry_price is not None else float(o[e])
+    if fallback_no_ma:
+        stop = E * (1.0 + initial_stop_pct) if short else E * (1.0 - initial_stop_pct)
+    else:
+        if e < 1:
+            raise ValueError("current_stop 需要 e>=1 以读取 ma[e-1]；窗口外请用 fallback_no_ma=True")
+        ma_t = float(ma[e - 1])
+        if short:
+            stop = max(ma_t * (1.0 + ma_buffer), E * (1.0 + initial_stop_pct))
+        else:
+            stop = min(ma_t * (1.0 - ma_buffer), E * (1.0 - initial_stop_pct))
+    extreme = E
+    trigger = E
+    for j in range(e, k):
+        cj = float(c[j])
+        if short:
+            if cj < extreme:
+                extreme = cj
+            if extreme <= trigger * (1.0 - ratchet_step):
+                stop = extreme * (1.0 + trail_pct)
+                trigger = extreme
+        else:
+            if cj > extreme:
+                extreme = cj
+            if extreme >= trigger * (1.0 + ratchet_step):
+                stop = extreme * (1.0 - trail_pct)
+                trigger = extreme
+    return float(stop)
+
+
 def exit_decision(data: dict, e: int, k: int, short: bool, params: dict,
                   allow_data_end: bool, cur_rate: float | None = None,
                   entry_price: float | None = None) -> tuple[str, float] | None:

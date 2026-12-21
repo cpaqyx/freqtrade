@@ -409,6 +409,7 @@ class AlertWatcher:
         self._thread: threading.Thread | None = None
         self._ccxt = None
         self._log_handler: _FreqtradeLogHandler | None = None
+        self.keylog = None  # 由策略注入：关键事件日志（异常一天一次）
         self._last_ok_ts = time.time()
         self._last_ok_src = "启动"
         self._last_error = ""
@@ -620,6 +621,12 @@ class AlertWatcher:
                 logger.error("[ALERT] %s", text)
             else:
                 logger.warning("[ALERT] %s", text)
+            if self.keylog is not None:
+                try:
+                    cat = "network" if (self._is_network_error(text) or "网络" in text) else "exchange_api"
+                    self.keylog.exception(cat, f"[ALERT] {text}")
+                except Exception:
+                    pass
 
     # ------------------------------------------------------------ 中断判定
     def _check_stall(self) -> None:
@@ -639,12 +646,26 @@ class AlertWatcher:
                 body,
                 repeat_sec=self.repeat_sec,
             )
+            if self.keylog is not None:
+                try:
+                    self.keylog.exception(
+                        "network",
+                        f"网络连续中断 {silent / 3600.0:.2f} 小时无法连通币安接口"
+                        f"（最后成功: {self._last_ok_src}；最后错误: {self._last_error or '无'}）",
+                    )
+                except Exception:
+                    pass
 
     # ------------------------------------------------------------ 交易错误
     def on_log_record(self, msg: str) -> None:
         now = time.time()
         if _AUTH_RE.search(msg):
             self._last_error = _truncate(msg, 300)
+            if self.keylog is not None:
+                try:
+                    self.keylog.exception("exchange_api", f"鉴权/IP 白名单异常：{msg}")
+                except Exception:
+                    pass
             self.manager.notify(
                 "auth_error",
                 "Binance API 鉴权 / IP 白名单异常",
@@ -684,6 +705,14 @@ class AlertWatcher:
                 f"{self.err_count} 次或持续 {self.err_window:.0f}s）。\n最近一条日志: {last_msg}",
                 repeat_sec=self.repeat_sec,
             )
+            if self.keylog is not None:
+                try:
+                    self.keylog.exception(
+                        "exchange_api",
+                        f"交易/账户接口错误 {cnt} 次（{first_elapsed:.0f}s 内）：{last_msg}",
+                    )
+                except Exception:
+                    pass
 
     def on_order_success(self) -> None:
         """成交成功后清除相关告警状态（恢复通知）。"""

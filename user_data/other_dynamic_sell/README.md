@@ -226,6 +226,20 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
 - BTC 策略（`BtcDynamicSell`）对应配置键为 `btc_sleeve_enabled` / `btc_sleeve_floor` / `btc_sleeve_cap_mult`，账本在 `user_data/data_btc_live/sleeve.json`。
 - 模型过期只告警不拦截（`model_expired`），建议年底前后导出 2027 折并更新 `registry.live`（或配置 `ds_scheme/ds_fold` 切到备选折）。
 
+## 关键事件日志（各币种合并单文件）
+
+- 文件：`logs/key_live.log`（服务器 `/opt/git/freqtrade/logs/key_live.log`），BTC/ETH/BNB/SOL 四个进程共用，写入时加跨进程文件锁；每条同时以 `[KEY]` 前缀输出到普通日志（站点可见）。
+- 轮转：北京时间跨天后首次写入时把前一天文件重命名为 `key_live.YYYY-MM-DD.log`，保留 90 天。
+- 记录内容：
+  - `[建仓]` / `[建仓·止损]` / `[建仓·依据]`：建仓时间、交易对、方向、杠杆、保证金、名义金额、数量、成交价、手续费、初始止损价、止损价格偏离%、止损保证金亏损%、信号日/模型/多空 score 与门槛/趋势过滤/入场闸门/今日开盘/滚仓账本等依据；
+  - `[调整止损]`：调整时间、交易对、触发参照日线、当前价、当前浮盈%与金额、调整前后止损价；
+  - `[平仓]`：平仓时间、交易对、方向、盈亏%（亏损为负）、盈亏金额、成交价、原因与平仓依据、最近止损价及滑点；
+  - `[非正常平仓]`：交易所侧平仓（人工手动平仓或爆仓/强平）等非策略原因，只记一次，并注明本地 sqlite 已由 freqtrade 自动对账同步；
+  - `[异常]`：网络/接口/模型/数据/策略/数据库/其他异常，同一类别北京时间当日只记录一次（跨进程、跨重启）；
+  - `[未建仓]`：闸门放弃/拒绝、数据质量或模型校验未通过等原因，同类原因当日只记录一次。
+- 止损只在 UTC 日线收盘后按收盘价更新，因此 `[调整止损]` 通常出现在每日数据刷新（北京时间 08:10 左右）后的首轮判断；盘中不会移动止损价。
+- 状态文件：各币 `user_data/data_other_live/<coin>/keylog_state.json`（BTC 为 `user_data/data_btc_live/keylog_state.json`）；共享去重状态 `logs/key_live.log.state.json`；dry-run 行带 `[模拟]` 标记。可用配置 `ds_keylog_enabled`（BTC 为 `btc_keylog_enabled`）关闭。
+
 ## 6. 风险提示
 
 1. 模型为 2026 折静态模型，有效期至 2026-12-31，跨年后仅告警不拦截；请及时重训/导出新折。
