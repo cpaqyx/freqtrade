@@ -297,7 +297,11 @@ class HtxDynamicSell(IStrategy):
         self._keylog_ready = True
         try:
             self._keylog = KeyLogger(
-                self._cfg, self._coin, prefix="ds", state_dir=self._funding_csv.parent
+                self._cfg,
+                self._coin,
+                prefix="ds",
+                file_prefix="htx",
+                state_dir=self._funding_csv.parent,
             )
             self._keylog.install_error_capture()
         except Exception as exc:

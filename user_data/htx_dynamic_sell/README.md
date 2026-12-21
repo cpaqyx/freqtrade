@@ -82,6 +82,20 @@ user_data/data_htx_live/<coin>/        # 运行期辅助数据：funding_rate_<S
 - 策略进程内 `AuxDataUpdater` 线程每 900s 检查，**到期才请求**（资金费 8h 结算 +10min 宽限，恐贪次日 UTC 00:10）。
 - 入场闸门"今日开盘价"：取 HTX 1d 当前会话 K 线（未收盘）的 open，失败 5 分钟后重试，取不到则 fail-closed。
 
+### 2.5 关键事件日志（logs/htx_<coin>_*.log）
+
+- 沿用 Binance 侧 `user_data/common/keylog.py`，按币种写独立文件：
+  - 实盘：`logs/htx_<coin>_live.log`（如 `logs/htx_btc_live.log`、`logs/htx_eth_live.log`、`logs/htx_sol_live.log`）
+  - dry-run：`logs/htx_<coin>_dryrun.log`（每行带 `[模拟]` 标记）
+- 记录内容：建仓（含初始止损/依据）、调整止损、平仓、非正常平仓、异常（同类当日一次）、未建仓/放弃建仓原因（当日一次）；
+  同时以 `[KEY]` 前缀输出到普通日志（systemd stdout/`journalctl` 可见）。
+- 轮转：北京时间跨天后首次写入时，把前一天文件重命名为 `logs/htx_<coin>_live.YYYY-MM-DD.log`，默认保留 90 天（`ds_keylog_keep_days`）。
+- 状态文件：`user_data/data_htx_live/<coin>/keylog_state.json`（持仓止损价/已记录平仓/待成交依据/对账水位）；
+  当日去重状态：`logs/htx_<coin>_live.log.state.json`。
+- 配置开关：`ds_keylog_enabled`（默认 true）、`ds_keylog_file`（自定义完整路径，优先于命名规则）、
+  `ds_keylog_prefix`（覆盖文件名前缀，默认 `htx`）、`ds_keylog_keep_days`、`ds_keylog_state_file`。
+- 服务日志（进程 stdout/stderr）仍由 systemd 写入 `logs/htx_<coin>_live_stdout.log` / `logs/htx_<coin>_live_stderr.log`。
+
 ---
 
 ## 3. 密钥与配置

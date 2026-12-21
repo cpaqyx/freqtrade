@@ -1,7 +1,8 @@
 """关键事件日志（建仓 / 调整止损 / 平仓 / 非正常平仓 / 异常 / 未建仓）。
 
 设计要点：
-- 每个币种（交易对）写独立文件 ``logs/key_<coin>_live.log``（dry-run 为 ``key_<coin>_dryrun.log``），
+- 每个币种（交易对）写独立文件 ``logs/<file_prefix>_<coin>_live.log``（默认 ``file_prefix='key'``，
+  即 ``logs/key_<coin>_live.log``；dry-run 为 ``<file_prefix>_<coin>_dryrun.log``），
   写入时仍使用文件锁（Linux ``fcntl.flock`` / Windows ``msvcrt``），每条/每块日志一次性 O_APPEND 写入；
 - 每个币种进程有独立的交易状态文件（上次止损价、已记录平仓 trade id、待成交建仓依据），
   存于各自数据目录；异常/未建仓的“一天一次”去重使用该币种日志文件旁的状态文件，跨重启有效；
@@ -126,6 +127,7 @@ class KeyLogger:
         coin: str,
         *,
         prefix: str = "ds",
+        file_prefix: str = "key",
         state_dir: Path | str | None = None,
         log_path: Path | str | None = None,
     ):
@@ -135,6 +137,8 @@ class KeyLogger:
         self.bot_label = self.coin + ("[模拟]" if self.dry_run else "")
         self.enabled = bool(self.config.get(f"{prefix}_keylog_enabled", True))
         cfg_log = self.config.get(f"{prefix}_keylog_file")
+        cfg_file_prefix = str(self.config.get(f"{prefix}_keylog_prefix") or "").strip().lower()
+        file_prefix = cfg_file_prefix or str(file_prefix or "key").strip().lower()
         if log_path is not None:
             lp = Path(log_path)
         elif cfg_log:
@@ -143,7 +147,7 @@ class KeyLogger:
                 lp = ROOT / lp
         else:
             suffix = "dryrun" if self.dry_run else "live"
-            lp = ROOT / "logs" / f"key_{self.coin}_{suffix}.log"
+            lp = ROOT / "logs" / f"{file_prefix}_{self.coin}_{suffix}.log"
         self.log_path = lp
         self.lock_path = self.log_path.with_name(self.log_path.name + ".lock")
         self.shared_state_path = self.log_path.with_name(self.log_path.name + ".state.json")
