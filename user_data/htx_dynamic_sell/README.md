@@ -193,7 +193,17 @@ sudo bash user_data/htx_dynamic_sell/services.sh status
 # 修改代码或手动改 live 配置后，一键校验 + 重启 + 检查是否成功（默认重启当前已启用币种）
 sudo bash user_data/htx_dynamic_sell/reset.sh
 sudo bash user_data/htx_dynamic_sell/reset.sh btc        # 或指定币种 / all
+
+# 清理 order_id='None'/空 且 amount=0 的幽灵 Trade（三币统一处理）
+sudo bash user_data/htx_dynamic_sell/cleanup_invalid_orders.sh           # 仅检查，不改动
+sudo bash user_data/htx_dynamic_sell/cleanup_invalid_orders.sh --apply   # 备份数据库、删除幽灵记录并重启
 ```
+
+> 幽灵记录来源：HTX v5 下单返回 ccxt 未映射的业务错误码时，ccxt 4.5.98 不会抛异常，
+> 而是返回 `id=None` 的空订单对象；旧代码将其存成 `order_id='None'`，随后每 30 秒查询报
+> `1067 The order_id field is invalid`。代码侧已在下单后校验订单号并拒绝落库，同时打印 HTX
+> 原始响应（`HTX raw response: ...`）。清理脚本只处理 `is_open=1、amount=0、订单号无效` 的记录，
+> 清理前会检查 HTX 持仓/挂单，有持仓/挂单或接口失败时拒绝清理。
 
 环境变量：`DS_COIN`（btc/eth/sol）、`DS_CONFIG`、`DS_PROXY`、`DS_API_PORT`、`DS_LISTEN_IP`、`DS_DB_URL`。
 

@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 from freqtrade.constants import BuySell
 from freqtrade.enums import CandleType, MarginMode, TradingMode
+from freqtrade.exceptions import InvalidOrderException
 from freqtrade.exchange import Exchange
-from freqtrade.exchange.exchange_types import FtHas
+from freqtrade.exchange.exchange_types import CcxtOrder, FtHas
 from freqtrade.exchange.exchange_utils_timeframe import (
     timeframe_to_msecs,
     timeframe_to_prev_date,
@@ -133,6 +134,46 @@ class Htx(Exchange):
                 open_trades=open_trades,
             )
         return None
+
+    def create_order(
+        self,
+        *,
+        pair: str,
+        ordertype: str,
+        side: BuySell,
+        amount: float,
+        rate: float,
+        leverage: float,
+        time_in_force: str = "GTC",
+        reduceOnly: bool = False,
+        initial_order: bool = True,
+    ) -> CcxtOrder:
+        """下单；若 HTX 响应缺少有效订单号，附加业务响应原文便于定位。
+
+        背景：ccxt htx 的 handle_errors 对部分 v5 业务错误码未映射，会吞掉异常并返回
+        空订单对象（id=None）。基类会拦截这类响应并抛 InvalidOrderException，但此时
+        order['info'] 通常为空，这里补打 ccxt 保存的原始 JSON（含 HTX code/message）。
+        """
+        try:
+            return super().create_order(
+                pair=pair,
+                ordertype=ordertype,
+                side=side,
+                amount=amount,
+                rate=rate,
+                leverage=leverage,
+                time_in_force=time_in_force,
+                reduceOnly=reduceOnly,
+                initial_order=initial_order,
+            )
+        except InvalidOrderException as e:
+            if "no valid order id" not in str(e):
+                raise
+            raw = getattr(self._api, "last_json_response", None)
+            raw_str = str(raw)
+            if len(raw_str) > 1000:
+                raw_str = raw_str[:1000] + "...(truncated)"
+            raise InvalidOrderException(f"{e} HTX raw response: {raw_str}") from e
 
     def _get_stop_params(self, side: BuySell, ordertype: str, stop_price: float) -> dict:
         params = self._params.copy()
