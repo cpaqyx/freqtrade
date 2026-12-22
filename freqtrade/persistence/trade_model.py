@@ -35,7 +35,7 @@ from freqtrade.constants import (
     LongShort,
 )
 from freqtrade.enums import ExitType, TradingMode
-from freqtrade.exceptions import DependencyException, OperationalException
+from freqtrade.exceptions import DependencyException, InvalidOrderException, OperationalException
 from freqtrade.exchange import (
     ROUND_DOWN,
     ROUND_UP,
@@ -347,8 +347,11 @@ class Order(ModelBase):
         Parse an order from a ccxt object and return a new order Object.
         Optional support for overriding amount and price is only used for test simplification.
         """
+        raw_order_id = order.get("id")
+        if raw_order_id is None or str(raw_order_id).strip().lower() in ("", "none", "null"):
+            raise InvalidOrderException(f"Order has no valid exchange order id: {order}")
         o = cls(
-            order_id=str(order["id"]),
+            order_id=str(raw_order_id),
             ft_order_side=side,
             ft_pair=pair,
             ft_amount=amount or order.get("amount", None) or 0.0,

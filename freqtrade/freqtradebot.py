@@ -1770,6 +1770,15 @@ class FreqtradeBot(LoggingMixin):
         for trade in Trade.get_open_trades():
             open_order: Order
             for open_order in trade.open_orders:
+                if str(open_order.order_id or "").strip().lower() in ("", "none", "null"):
+                    self.log_once(
+                        f"Trade {trade.id} ({trade.pair}) has an open order with invalid "
+                        f"exchange order id ({open_order.order_id!r}). Skipping order "
+                        f"management; check the exchange for an untracked position and clean "
+                        f"up the invalid DB record.",
+                        logger.error,
+                    )
+                    continue
                 try:
                     order = self.exchange.fetch_order(open_order.order_id, trade.pair)
 

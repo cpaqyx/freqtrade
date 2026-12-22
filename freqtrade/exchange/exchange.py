@@ -1524,6 +1524,15 @@ class Exchange(LoggingMixin):
                 rate_for_order,
                 params,
             )
+            # 防止交易所返回缺少 id 的异常响应被持久化为 order_id="None"
+            raw_order_id = order.get("id") if isinstance(order, dict) else None
+            if raw_order_id is None or str(raw_order_id).strip().lower() in ("", "none", "null"):
+                raw_info = order.get("info") if isinstance(order, dict) else order
+                raise InvalidOrderException(
+                    f"Exchange returned no valid order id for {ordertype} {side} on {pair}. "
+                    f"Please check open orders / positions on the exchange manually. "
+                    f"Raw response: {raw_info}"
+                )
             if order.get("status") is None or (
                 order.get("status") in ("closed", "expired")
                 and order.get("average") is None
