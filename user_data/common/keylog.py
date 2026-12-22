@@ -1,15 +1,15 @@
 """关键事件日志（建仓 / 调整止损 / 平仓 / 非正常平仓 / 异常 / 未建仓）。
 
 设计要点：
-- 每个币种（交易对）写独立文件 ``logs/<file_prefix>_<coin>_live.log``（默认 ``file_prefix='key'``，
-  即 ``logs/key_<coin>_live.log``；dry-run 为 ``<file_prefix>_<coin>_dryrun.log``），
+- 每个币种（交易对）写独立文件 ``logs/dynamic_sell/<file_prefix>_<coin>_live.log``（默认 ``file_prefix='key'``，
+  即 ``logs/dynamic_sell/key_<coin>_live.log``；dry-run 为 ``<file_prefix>_<coin>_dryrun.log``），
   写入时仍使用文件锁（Linux ``fcntl.flock`` / Windows ``msvcrt``），每条/每块日志一次性 O_APPEND 写入；
 - 每个币种进程有独立的交易状态文件（上次止损价、已记录平仓 trade id、待成交建仓依据），
   存于各自数据目录；异常/未建仓的“一天一次”去重使用该币种日志文件旁的状态文件，跨重启有效；
 - 每条关键日志同时通过 ``logger``（带 ``[KEY]`` 前缀）输出到普通日志，方便站点查看；
 - 普通日志 ERROR 及以上级别会由 :class:`KeyLogErrorHandler` 自动归类捕获为“异常”，
   同一类别（按北京时间自然日）只记录一次；自身输出（[KEY]）不会被再次捕获；
-- 每个自然日首次写入时把前一天的 ``key_<coin>_live.log`` 轮转为 ``key_<coin>_live.<日期>.log``，保留 N 天。
+- 每个自然日首次写入时把前一天的 ``<file_prefix>_<coin>_live.log`` 轮转为 ``<file_prefix>_<coin>_live.<日期>.log``，保留 N 天。
 """
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+KEYLOG_REL_DIR = Path("logs") / "dynamic_sell"
 logger = logging.getLogger(__name__)
 BJ_TZ = timezone(timedelta(hours=8))
 KEY_PREFIX = "[KEY]"
@@ -147,7 +148,7 @@ class KeyLogger:
                 lp = ROOT / lp
         else:
             suffix = "dryrun" if self.dry_run else "live"
-            lp = ROOT / "logs" / f"{file_prefix}_{self.coin}_{suffix}.log"
+            lp = ROOT / KEYLOG_REL_DIR / f"{file_prefix}_{self.coin}_{suffix}.log"
         self.log_path = lp
         self.lock_path = self.log_path.with_name(self.log_path.name + ".lock")
         self.shared_state_path = self.log_path.with_name(self.log_path.name + ".state.json")

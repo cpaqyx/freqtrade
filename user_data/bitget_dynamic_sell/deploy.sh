@@ -512,7 +512,7 @@ BitgetDynamicSell 部署完成（${SELECTED_LIST[*]}）
   重启/校验:  sudo bash $STRATEGY_DIR/reset.sh ${SELECTED_LIST[*]}
   重新部署:   sudo bash $STRATEGY_DIR/deploy.sh
   查看日志:   tail -f $APP_DIR/logs/bitget_<coin>_live_stdout.log
-  关键事件:   tail -f $APP_DIR/logs/bitget_<coin>_live.log
+  关键事件:   tail -f $APP_DIR/logs/dynamic_sell/bitget_<coin>_live.log
   查看错误:   tail -n 100 $APP_DIR/logs/bitget_<coin>_live_stderr.log
   停止币种:   sudo bash $STRATEGY_DIR/services.sh stop <coin>
 

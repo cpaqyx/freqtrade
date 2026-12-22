@@ -173,10 +173,10 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
 
 ---
 
-## 关键事件日志（各币种合并单文件）
+## 关键事件日志（按币种独立文件）
 
-- 文件：每个币种（交易对）一个独立文件 `logs/key_<coin>_live.log`（如 `logs/key_btc_live.log`、`logs/key_eth_live.log`、`logs/key_bnb_live.log`、`logs/key_sol_live.log`；服务器路径 `/opt/git/freqtrade/logs/`），dry-run 为 `logs/key_<coin>_dryrun.log`；写入时加文件锁；每条同时以 `[KEY]` 前缀输出到普通日志（站点可见）。
-- 轮转：北京时间跨天后首次写入时把前一天文件重命名为 `key_<coin>_live.YYYY-MM-DD.log`，保留 90 天。
+- 目录：统一存放于 `logs/dynamic_sell/`；文件名为 `{交易所}_{coin}_{live|dryrun}.log`（如 `logs/dynamic_sell/binance_btc_live.log`、`binance_eth_live.log`、`binance_bnb_live.log`、`binance_sol_live.log`；HTX 为 `htx_<coin>_live.log`，Bitget 为 `bitget_<coin>_live.log`；服务器路径 `/opt/git/freqtrade/logs/dynamic_sell/`）；写入时加文件锁；每条同时以 `[KEY]` 前缀输出到普通日志（站点可见）。
+- 轮转：北京时间跨天后首次写入时把前一天文件重命名为 `<exchange>_<coin>_live.YYYY-MM-DD.log`，保留 90 天。
 - 记录内容：
   - `[建仓]` / `[建仓·止损]` / `[建仓·依据]`：建仓时间、交易对、方向、杠杆、保证金、名义金额、数量、成交价、手续费、初始止损价、止损价格偏离%、止损保证金亏损%、信号日/模型/多空 score 与门槛/趋势过滤/入场闸门/今日开盘/滚仓账本等依据；
   - `[调整止损]`：调整时间、交易对、触发参照日线、当前价、当前浮盈%与金额、调整前后止损价；
@@ -185,7 +185,7 @@ fee=0.00035 双边，1x 全额复利，`BTC/USDT:USDT`，timerange 2021-01-01~20
   - `[异常]`：网络/接口/模型/数据/策略/数据库/其他异常，同一类别北京时间当日只记录一次（跨进程、跨重启）；
   - `[未建仓]`：闸门放弃/拒绝、数据质量或模型校验未通过等原因，同类原因当日只记录一次。
 - 止损只在 UTC 日线收盘后按收盘价更新，因此 `[调整止损]` 通常出现在每日数据刷新（北京时间 08:10 左右）后的首轮判断；盘中不会移动止损价。
-- 状态文件：各币 `user_data/data_other_live/<coin>/keylog_state.json`（BTC 为 `user_data/data_btc_live/keylog_state.json`）；当日去重状态 `logs/key_<coin>_live.log.state.json`（按币种独立）；dry-run 行带 `[模拟]` 标记。可用配置 `ds_keylog_enabled`（BTC 为 `btc_keylog_enabled`）关闭。
+- 状态文件：各币 `user_data/data_other_live/<coin>/keylog_state.json`（BTC 为 `user_data/data_btc_live/keylog_state.json`）；当日去重状态 `logs/dynamic_sell/<exchange>_<coin>_live.log.state.json`（按币种独立）；dry-run 行带 `[模拟]` 标记。可用配置 `ds_keylog_enabled`（BTC 为 `btc_keylog_enabled`）关闭。
 
 ## 5. 自动参数优化与建议
 

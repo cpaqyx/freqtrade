@@ -214,7 +214,7 @@ for c in $SELECTED; do
         RESULT["$c"]="成功"
         echo "      [成功] ${c} 重启成功：PID=${pid}，API 127.0.0.1:${port} 已响应，耗时 ${elapsed}s"
         echo "             日志: $LOG_DIR/htx_${c}_live_stdout.log（错误: htx_${c}_live_stderr.log）"
-        echo "             关键日志: $LOG_DIR/htx_${c}_live.log"
+        echo "             关键日志: $LOG_DIR/dynamic_sell/htx_${c}_live.log"
         # 打印本次启动的关键行（如有）
         if [ -f "$LOG_DIR/htx_${c}_live_stdout.log" ]; then
             echo "             最近启动摘要:"
