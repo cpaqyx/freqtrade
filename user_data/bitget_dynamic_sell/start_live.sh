@@ -14,7 +14,7 @@ _check_common
 _prepare_runtime_config
 
 # 单实例锁：防止同一币种重复启动两个实盘进程共享 DB 与状态文件导致重复下单
-LOCK_FILE="$ROOT/logs/bitget_dynamic_${COIN}_live.lock"
+LOCK_FILE="$ROOT/logs/ds_bitget_${COIN}_live.lock"
 exec 9>"$LOCK_FILE"
 if ! command -v flock >/dev/null 2>&1; then
     echo "[警告] 系统缺少 flock 命令，跳过单实例锁检查" >&2
@@ -32,8 +32,8 @@ echo "辅助数据: 启动前同步检查/刷新一次（本地无 CSV 时全量
 echo "========================================"
 
 if ! "$PY" "$ROOT/scripts/bitget_dynamic_sell/live_data_daemon.py" --once --config "$RUNTIME_CFG" \
-        >> "$ROOT/logs/bitget_dynamic_${COIN}_live_data.log" 2>&1; then
-    echo "[警告] 启动前辅助数据刷新失败，策略启动后会自动重试，请检查代理/网络（日志 logs/bitget_dynamic_${COIN}_live_data.log）" >&2
+        >> "$ROOT/logs/ds_bitget_${COIN}_live_data.log" 2>&1; then
+    echo "[警告] 启动前辅助数据刷新失败，策略启动后会自动重试，请检查代理/网络（日志 logs/ds_bitget_${COIN}_live_data.log）" >&2
 fi
 
 exec "$PY" -m freqtrade trade \

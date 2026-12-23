@@ -1,8 +1,9 @@
 """关键事件日志（建仓 / 调整止损 / 平仓 / 非正常平仓 / 异常 / 未建仓）。
 
 设计要点：
-- 每个币种（交易对）写独立文件 ``logs/dynamic_sell/<file_prefix>_<coin>_live.log``（默认 ``file_prefix='key'``，
-  即 ``logs/dynamic_sell/key_<coin>_live.log``；dry-run 为 ``<file_prefix>_<coin>_dryrun.log``），
+- 每个币种（交易对）写独立文件 ``logs/dynamic_sell/<file_prefix>_<coin>_live.log``
+  （本仓 10 个实盘策略传 ``file_prefix='ds_binance'/'ds_htx'/'ds_bitget'``，即
+  ``logs/dynamic_sell/ds_<exchange>_<coin>_live.log``；dry-run 为 ``..._dryrun.log``），
   写入时仍使用文件锁（Linux ``fcntl.flock`` / Windows ``msvcrt``），每条/每块日志一次性 O_APPEND 写入；
 - 每个币种进程有独立的交易状态文件（上次止损价、已记录平仓 trade id、待成交建仓依据），
   存于各自数据目录；异常/未建仓的“一天一次”去重使用该币种日志文件旁的状态文件，跨重启有效；

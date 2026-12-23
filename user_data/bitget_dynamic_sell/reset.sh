@@ -219,12 +219,12 @@ for c in $SELECTED; do
     if [ "$ok" -eq 1 ]; then
         RESULT["$c"]="成功"
         echo "      [成功] ${c} 重启成功：PID=${pid}，API 127.0.0.1:${port} 已响应，耗时 ${elapsed}s"
-        echo "             日志: $LOG_DIR/bitget_${c}_live_stdout.log（错误: bitget_${c}_live_stderr.log）"
-        echo "             关键日志: $LOG_DIR/dynamic_sell/bitget_${c}_live.log"
+        echo "             日志: $LOG_DIR/ds_bitget_${c}_live_stdout.log（错误: ds_bitget_${c}_live_stderr.log）"
+        echo "             关键日志: $LOG_DIR/dynamic_sell/ds_bitget_${c}_live.log"
         # 打印本次启动的关键行（如有）
-        if [ -f "$LOG_DIR/bitget_${c}_live_stdout.log" ]; then
+        if [ -f "$LOG_DIR/ds_bitget_${c}_live_stdout.log" ]; then
             echo "             最近启动摘要:"
-            tail -n 120 "$LOG_DIR/bitget_${c}_live_stdout.log" 2>/dev/null \
+            tail -n 120 "$LOG_DIR/ds_bitget_${c}_live_stdout.log" 2>/dev/null \
                 | grep -E "\[MODEL\]|\[DATA\] 模型有效期|\[ACCOUNT\] 余额|\[DATA\] 日线K线|Traceback|ERROR" \
                 | tail -n 4 | sed 's/^/               /' || true
         fi
@@ -236,9 +236,9 @@ for c in $SELECTED; do
         systemctl status "$unit" --no-pager -l 2>&1 | tail -n 12 | sed 's/^/             /' || true
         echo "             ---- journalctl（最近 15 行）----"
         journalctl -u "$unit" -n 15 --no-pager 2>&1 | sed 's/^/             /' || true
-        if [ -f "$LOG_DIR/bitget_${c}_live_stderr.log" ]; then
+        if [ -f "$LOG_DIR/ds_bitget_${c}_live_stderr.log" ]; then
             echo "             ---- stderr 日志（最近 10 行）----"
-            tail -n 10 "$LOG_DIR/bitget_${c}_live_stderr.log" 2>/dev/null | sed 's/^/             /' || true
+            tail -n 10 "$LOG_DIR/ds_bitget_${c}_live_stderr.log" 2>/dev/null | sed 's/^/             /' || true
         fi
     fi
 done

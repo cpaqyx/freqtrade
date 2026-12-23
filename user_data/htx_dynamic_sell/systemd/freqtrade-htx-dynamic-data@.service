@@ -11,5 +11,5 @@ WorkingDirectory=/opt/git/freqtrade
 Environment=DS_COIN=%i
 Environment=DS_CONFIG=/opt/git/freqtrade/user_data/htx_dynamic_sell/config_htx_dynamic_1d_%i_live.json
 ExecStart=/opt/git/freqtrade/user_data/htx_dynamic_sell/update_live_data.sh
-StandardOutput=append:/opt/git/freqtrade/logs/htx_%i_data_update.log
-StandardError=append:/opt/git/freqtrade/logs/htx_%i_data_update.log
+StandardOutput=append:/opt/git/freqtrade/logs/ds_htx_%i_data_update.log
+StandardError=append:/opt/git/freqtrade/logs/ds_htx_%i_data_update.log

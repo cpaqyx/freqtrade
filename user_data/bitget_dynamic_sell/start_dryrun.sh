@@ -13,7 +13,7 @@ echo "配置: $RUNTIME_CFG"
 echo "========================================"
 
 if ! "$PY" "$ROOT/scripts/bitget_dynamic_sell/live_data_daemon.py" --once --config "$RUNTIME_CFG" \
-        >> "$ROOT/logs/bitget_dynamic_${COIN}_live_data.log" 2>&1; then
+        >> "$ROOT/logs/ds_bitget_${COIN}_live_data.log" 2>&1; then
     echo "[警告] 启动前辅助数据刷新失败，策略启动后会自动重试" >&2
 fi
 

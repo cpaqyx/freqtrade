@@ -20,8 +20,8 @@ Restart=always
 RestartSec=15
 TimeoutStopSec=30
 KillSignal=SIGINT
-StandardOutput=append:/opt/git/freqtrade/logs/bitget_%i_live_stdout.log
-StandardError=append:/opt/git/freqtrade/logs/bitget_%i_live_stderr.log
+StandardOutput=append:/opt/git/freqtrade/logs/ds_bitget_%i_live_stdout.log
+StandardError=append:/opt/git/freqtrade/logs/ds_bitget_%i_live_stderr.log
 
 [Install]
 WantedBy=multi-user.target

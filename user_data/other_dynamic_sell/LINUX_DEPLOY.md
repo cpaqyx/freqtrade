@@ -142,7 +142,7 @@ sudo systemctl enable --now freqtrade-other-dynamic@bnb.service
 sudo systemctl enable --now freqtrade-other-dynamic-data@sol.timer freqtrade-other-dynamic-data@bnb.timer
 ```
 
-> 注意：同一个币种只能运行一个实例（`start_live.sh` 用 `flock logs/other_dynamic_<coin>_live.lock` 防重）。
+> 注意：同一个币种只能运行一个实例（`start_live.sh` 用 `flock logs/ds_binance_<coin>_live.lock` 防重）。
 > 若服务器代理不同：`sudo systemctl edit freqtrade-other-dynamic@eth.service` 增加 `Environment=DS_PROXY=...` 或 `Environment=DS_PROXY=none`。
 > 安全组放行所需端口（TCP 8087/8088/8089，建议限制来源 IP）；如仅需本机/内网访问可 `Environment=DS_LISTEN_IP=127.0.0.1`。
 
@@ -151,8 +151,8 @@ sudo systemctl enable --now freqtrade-other-dynamic-data@sol.timer freqtrade-oth
 ```bash
 sudo systemctl status freqtrade-other-dynamic@eth.service
 sudo journalctl -u freqtrade-other-dynamic@eth.service -n 100 --no-pager
-tail -f logs/other_eth_live_stdout.log logs/other_eth_live_stderr.log
-tail -f logs/other_dynamic_eth_live_data.log
+tail -f logs/ds_binance_eth_live_stdout.log logs/ds_binance_eth_live_stderr.log
+tail -f logs/ds_binance_eth_live_data.log
 ```
 
 ## 5.1 按币种独立滚仓（sleeve）与手动加资
@@ -205,7 +205,7 @@ user_data/data_other_live/bnb/sleeve.json
 - 主要产物：`user_data/data_other_live/<coin>/funding_rate_<SYMBOL>.csv`、`fear_greed_index.csv`；
   `user_data/data/binance/futures/` 永续 1d/1h 数据（回测需 1h mark 计算资金费）。
 - 数据过期（资金费 > `ds_max_funding_age_hours=24`、恐慌贪婪 > `ds_max_fg_age_days=2`、末行关键特征 NaN）会告警并禁止新入场。
-- 状态/DB：`tradesv3_other_dynamic_<coin>_live.sqlite`、`logs/other_dynamic_<coin>_live.state.json`（以配置 `ds_live_state_file` 为准）。
+- 状态/DB：`tradesv3_other_dynamic_<coin>_live.sqlite`、`user_data/data_other_live/<coin>/live_state.json`（默认，以配置 `ds_live_state_file` 为准）。
 
 ## 7. 更新与运维
 

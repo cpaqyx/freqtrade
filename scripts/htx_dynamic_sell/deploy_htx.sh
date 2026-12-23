@@ -195,7 +195,7 @@ $SUDO bash "$STRATEGY_DIR/services.sh" status "${coin_arr[@]}" || true
 cat <<EOF
 
 实盘已启动（$COINS）。日志：
-  tail -f $APP_DIR/logs/htx_btc_live_stdout.log
+  tail -f $APP_DIR/logs/ds_htx_btc_live_stdout.log
   journalctl -u freqtrade-htx-dynamic@btc -f
 后续启停：
   sudo bash $STRATEGY_DIR/services.sh start eth sol

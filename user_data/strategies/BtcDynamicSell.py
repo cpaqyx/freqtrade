@@ -247,7 +247,7 @@ class BtcDynamicSell(IStrategy):
         self._keylog_ready = True
         try:
             self._keylog = KeyLogger(
-                self._cfg, "btc", prefix="btc", file_prefix="binance", state_dir=self._funding_csv.parent
+                self._cfg, "btc", prefix="btc", file_prefix="ds_binance", state_dir=self._funding_csv.parent
             )
             self._keylog.install_error_capture()
         except Exception as exc:

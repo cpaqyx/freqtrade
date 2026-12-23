@@ -11,5 +11,5 @@ WorkingDirectory=/opt/git/freqtrade
 Environment=DS_COIN=%i
 Environment=DS_CONFIG=/opt/git/freqtrade/user_data/config_other_dynamic_1d_%i_live.json
 ExecStart=/opt/git/freqtrade/user_data/other_dynamic_sell/update_live_data.sh
-StandardOutput=append:/opt/git/freqtrade/logs/other_%i_data_update.log
-StandardError=append:/opt/git/freqtrade/logs/other_%i_data_update.log
+StandardOutput=append:/opt/git/freqtrade/logs/ds_binance_%i_data_update.log
+StandardError=append:/opt/git/freqtrade/logs/ds_binance_%i_data_update.log

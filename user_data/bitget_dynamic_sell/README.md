@@ -89,13 +89,13 @@ user_data/data_bitget_live/<coin>/      # 运行期辅助数据：funding_rate_<
 - 入场闸门“今日开盘价”：取 Bitget 1d 当前会话 K 线（`1Dutc` 当日）的 open，失败 5 分钟后重试，取不到 fail-closed。
 - 恐慌贪婪指数仍取 alternative.me，按 UTC 日期保存。
 
-### 2.5 关键事件日志（logs/dynamic_sell/bitget_<coin>_*.log）
+### 2.5 关键事件日志（logs/dynamic_sell/ds_bitget_<coin>_*.log）
 
 - 沿用 `user_data/common/keylog.py`，按币种写独立文件：
-  - 实盘：`logs/dynamic_sell/bitget_<coin>_live.log`（如 `logs/dynamic_sell/bitget_btc_live.log`）
-  - dry-run：`logs/dynamic_sell/bitget_<coin>_dryrun.log`（每行带 `[模拟]` 标记）
+  - 实盘：`logs/dynamic_sell/ds_bitget_<coin>_live.log`（如 `logs/dynamic_sell/ds_bitget_btc_live.log`）
+  - dry-run：`logs/dynamic_sell/ds_bitget_<coin>_dryrun.log`（每行带 `[模拟]` 标记）
 - 记录建仓（含初始止损/依据）、调整止损、平仓、非正常平仓、异常、未建仓原因；同时以 `[KEY]` 前缀输出到普通日志。
-- 轮转：北京时间跨天后首次写入时重命名为 `logs/dynamic_sell/bitget_<coin>_live.YYYY-MM-DD.log`，默认保留 90 天（`ds_keylog_keep_days`）。
+- 轮转：北京时间跨天后首次写入时重命名为 `logs/dynamic_sell/ds_bitget_<coin>_live.YYYY-MM-DD.log`，默认保留 90 天（`ds_keylog_keep_days`）。
 - 状态文件：`user_data/data_bitget_live/<coin>/keylog_state.json`；配置开关 `ds_keylog_enabled` 等与 HTX 版一致。
 
 ---
@@ -227,7 +227,7 @@ sudo bash user_data/bitget_dynamic_sell/reset.sh all        # 全部已发现币
 # dry-run
 DS_COIN=btc bash user_data/bitget_dynamic_sell/start_dryrun.sh
 
-# 实盘前台（非 systemd；单实例锁 logs/bitget_dynamic_<coin>_live.lock）
+# 实盘前台（非 systemd；单实例锁 logs/ds_bitget_<coin>_live.lock）
 DS_COIN=btc bash user_data/bitget_dynamic_sell/start_live.sh
 
 # systemd 单元安装（deploy.sh 已自动完成）

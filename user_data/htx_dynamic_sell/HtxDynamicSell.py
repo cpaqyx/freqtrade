@@ -300,7 +300,7 @@ class HtxDynamicSell(IStrategy):
                 self._cfg,
                 self._coin,
                 prefix="ds",
-                file_prefix="htx",
+                file_prefix="ds_htx",
                 state_dir=self._funding_csv.parent,
             )
             self._keylog.install_error_capture()

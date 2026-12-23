@@ -13,7 +13,7 @@ _check_common
 _prepare_runtime_config
 
 # 单实例锁：防止手工/脚本重复启动两个实盘进程共享 DB 与状态文件导致重复下单
-LOCK_FILE="$ROOT/logs/btc_dynamic_live.lock"
+LOCK_FILE="$ROOT/logs/ds_binance_btc_live.lock"
 exec 9>"$LOCK_FILE"
 if ! command -v flock >/dev/null 2>&1; then
     echo "[警告] 系统缺少 flock 命令，跳过单实例锁检查" >&2
@@ -32,8 +32,8 @@ echo "========================================"
 
 # 启动前同步刷新一次辅助数据；失败不阻塞，策略进程内后台线程会继续重试
 if ! "$PY" "$ROOT/scripts/btc_dynamic_sell/live_data_daemon.py" --once --config "$RUNTIME_CFG" \
-        >> "$ROOT/logs/btc_live_data.log" 2>&1; then
-    echo "[警告] 启动前辅助数据刷新失败，策略启动后会自动重试，请检查代理/网络（日志 logs/btc_live_data.log）" >&2
+        >> "$ROOT/logs/ds_binance_btc_live_data.log" 2>&1; then
+    echo "[警告] 启动前辅助数据刷新失败，策略启动后会自动重试，请检查代理/网络（日志 logs/ds_binance_btc_live_data.log）" >&2
 fi
 
 exec "$PY" -m freqtrade trade \

@@ -86,7 +86,7 @@ chmod 600 user_data/config_btc_dynamic_1d_live.json user_data/webserver_config.j
 > 模型启动/每日校验有效期（当前 annual/2026 至 2026-12-31）与 sha256：**过期仅每天日志 + 飞书/邮件告警，
 > 不拦截交易**；模型加载/sha256/特征列完整性失败才会禁止新入场并告警。
 > 历史止损补放：实盘逐根重放建仓日至当前所有已收盘 K 线 + 今日虚拟 K 线，重启/断线期间漏掉的止损会按市价补平。
-> 单实例锁：`start_live.sh` 使用 `flock` 防止重复启动（锁文件 `logs/btc_dynamic_live.lock`）。
+> 单实例锁：`start_live.sh` 使用 `flock` 防止重复启动（锁文件 `logs/ds_binance_btc_live.lock`）。
 
 > 模型、策略、脚本、`user_data/data_btc_live` 之外的辅助数据都会在首次启动时自动拉取/生成：
 > 策略启动时会同步刷新资金费率/恐慌贪婪等辅助数据；若服务器首次没有 `user_data/data_btc_live/*.csv`，
@@ -137,7 +137,7 @@ sudo systemctl enable --now freqtrade-btc-data.timer
 
 # 查看状态/日志
 systemctl status freqtrade-btc-dynamic.service
-tail -f logs/live_stdout.log logs/live_stderr.log logs/btc_live_data.log
+tail -f logs/ds_binance_btc_live_stdout.log logs/ds_binance_btc_live_stderr.log logs/ds_binance_btc_live_data.log
 ```
 
 ### 监控站点（9002）
@@ -164,7 +164,7 @@ bash user_data/btc_dynamic_sell/start_webserver.sh
 
 ## 7. 常见问题
 
-- **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/btc_live_data.log`、`user_data/data_btc_live/update_status.json`；
+- **代理不可用**：`BTC_PROXY=...` 覆盖；日志见 `logs/ds_binance_btc_live_data.log`、`user_data/data_btc_live/update_status.json`；
   连续 4 小时连不上代理/币安会收到飞书 + 邮件告警（`[ALERT]` 日志）。
 - **收不到告警邮件**：授权码已写入配置 `btc_alert.email.password`，无需环境变量；如被环境变量 `BTC_ALERT_EMAIL_PASSWORD` 覆盖为空需取消；检查 `[ALERT]` 日志中的发送/重试结果及服务器到 `smtp.aliyun.com:465` 的出站连通性。
 - **API key 权限/IP 白名单**：需开启合约交易权限，且服务器出口 IP 在 Binance API 白名单内。

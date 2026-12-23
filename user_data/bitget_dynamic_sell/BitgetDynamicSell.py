@@ -292,7 +292,7 @@ class BitgetDynamicSell(IStrategy):
                 self._cfg,
                 self._coin,
                 prefix="ds",
-                file_prefix="bitget",
+                file_prefix="ds_bitget",
                 state_dir=self._funding_csv.parent,
             )
             self._keylog.install_error_capture()

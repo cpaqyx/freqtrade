@@ -114,16 +114,21 @@ bash scripts/check_live_health.sh --window 30 --no-color
 
 ---
 
-## 关键事件日志目录与迁移（migrate_keylogs.sh）
+## 日志统一命名（scripts/migrate_logs_ds_prefix.sh）
 
-关键事件日志统一存放到 `logs/dynamic_sell/`，文件名规则为 `{交易所}_{coin}_{live|dryrun}.log`：
+所有 10 个策略相关的日志/锁/状态文件统一命名为 `ds_{交易所}_{币种}_xxxx`（交易所/币种小写）：
 
-- Binance：`logs/dynamic_sell/binance_{btc,eth,bnb,sol}_{live|dryrun}.log`
-- HTX：`logs/dynamic_sell/htx_{btc,eth,sol}_{live|dryrun}.log`
-- Bitget：`logs/dynamic_sell/bitget_{btc,eth,sol}_{live|dryrun}.log`
-- 轮转文件 `<name>.YYYY-MM-DD.log` 与当日去重状态 `<name>.log.state.json` 同目录；`*.log.lock` 自动重建；普通 stdout/stderr 日志仍在 `logs/`。
+- 关键事件日志（目录仍为 `logs/dynamic_sell/`，目录名不变）：
+  - Binance：`logs/dynamic_sell/ds_binance_{btc,eth,bnb,sol}_{live|dryrun}.log`
+  - HTX：`logs/dynamic_sell/ds_htx_{btc,eth,sol}_{live|dryrun}.log`
+  - Bitget：`logs/dynamic_sell/ds_bitget_{btc,eth,sol}_{live|dryrun}.log`
+  - 轮转文件 `ds_<ex>_<coin>_<live|dryrun>.YYYY-MM-DD.log`、去重状态 `ds_<ex>_<coin>_<live|dryrun>.log.state.json`、文件锁 `ds_<ex>_<coin>_<live|dryrun>.log.lock` 同目录。
+- 普通日志/锁/辅助数据（`logs/` 根目录）：
+  - `ds_binance_btc_live_stdout.log` / `ds_binance_btc_live_stderr.log`、`ds_binance_btc_live_data.log`、`ds_binance_btc_data_update.log`、`ds_binance_btc_live.lock`
+  - `ds_binance_{eth,bnb,sol}_{live_stdout,live_stderr,live_data,data_update}.log`、`ds_binance_<coin>_live.lock`
+  - `ds_{htx,bitget}_{btc,eth,sol}_{live_stdout,live_stderr,live_data,data_update}.log`、`ds_{htx,bitget}_<coin>_live.lock`
 
-迁移旧日志（旧路径 `logs/key_<coin>_live.log` → `binance_<coin>_live.log`，`logs/htx_*.log` / `logs/bitget_*.log` → 仅移动目录）：
+迁移旧命名（`logs/` 与 `logs/dynamic_sell/` 下 10 策略相关文件，含轮转/state/lock，不改文件内容）：
 
 ```bash
 cd /opt/git/freqtrade
@@ -132,23 +137,31 @@ cd /opt/git/freqtrade
 sudo bash scripts/dynamic_sell_stop_all.sh
 
 # 2) 预览迁移（不修改文件）
-sudo bash scripts/migrate_keylogs.sh --dry-run
+sudo bash scripts/migrate_logs_ds_prefix.sh --dry-run
 
 # 3) 执行迁移
-sudo bash scripts/migrate_keylogs.sh
+sudo bash scripts/migrate_logs_ds_prefix.sh
 
-# 4) 启动全部策略
+# 4) 安装新的 systemd 单元并重载（stdout/stderr 路径已改为 ds_*）
+cp user_data/btc_dynamic_sell/systemd/freqtrade-btc-* /etc/systemd/system/
+cp user_data/other_dynamic_sell/systemd/freqtrade-other-dynamic* /etc/systemd/system/
+cp user_data/htx_dynamic_sell/systemd/freqtrade-htx-dynamic* /etc/systemd/system/
+cp user_data/bitget_dynamic_sell/systemd/freqtrade-bitget-dynamic* /etc/systemd/system/
+systemctl daemon-reload
+
+# 5) 启动全部策略
 sudo bash scripts/dynamic_sell_start_all.sh
 
-# 5) 健康检查
+# 6) 健康检查
 bash scripts/check_live_health.sh --no-color
 ```
 
 说明：
 
-- 迁移脚本默认检测到任一实盘服务仍 active 会拒绝执行（`--force` 可跳过，不推荐）；可重复执行（幂等）。
-- 目标同名文件已存在时：内容一致则清理旧文件；内容不同则保留两份并报错（退出码 `2`），不覆盖。
-- 不迁移 `user_data/data_*_live/<coin>/keylog_state.json`（止损价/已平仓记录等状态文件，与日志目录无关）。
+- 迁移脚本默认检测到任一策略服务或数据定时器仍 active 会拒绝执行（`--force` 可跳过，不推荐）；可重复执行（幂等）。
+- 目标同名文件已存在时保留新旧两份并报错（退出码 `2`），不覆盖、不合并。
+- 仅处理上述 10 个策略相关文件；`webserver_*`、下载日志、脚本/备份等无关文件不动。
+- `scripts/migrate_keylogs.sh` 为历史迁移脚本（旧 `logs/key_<coin>_*` 到 `logs/dynamic_sell/`），已完成使命，保留备查。
 
 ---
 
