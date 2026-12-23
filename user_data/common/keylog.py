@@ -7,6 +7,9 @@
 - 每个币种进程有独立的交易状态文件（上次止损价、已记录平仓 trade id、待成交建仓依据），
   存于各自数据目录；异常/未建仓的“一天一次”去重使用该币种日志文件旁的状态文件，跨重启有效；
 - 每条关键日志同时通过 ``logger``（带 ``[KEY]`` 前缀）输出到普通日志，方便站点查看；
+- 关键日志文件按“段”写入：每段前插入两个空行，再写分隔标题行
+  ``-------------------------YYYY-MM-DD HH:MM:SS 事件类型-------------------------``，
+  随后是原有格式的内容行（``YYYY-MM-DD HH:MM:SS（北京时间） | 币种 | [标签] | 内容``）；
 - 普通日志 ERROR 及以上级别会由 :class:`KeyLogErrorHandler` 自动归类捕获为“异常”，
   同一类别（按北京时间自然日）只记录一次；自身输出（[KEY]）不会被再次捕获；
 - 每个自然日首次写入时把前一天的 ``<file_prefix>_<coin>_live.log`` 轮转为 ``<file_prefix>_<coin>_live.<日期>.log``，保留 N 天。
@@ -297,16 +300,33 @@ class KeyLogger:
             return
         self._prune_locked()
 
+    @staticmethod
+    def _event_title(entries: list[tuple[str, str]]) -> str:
+        """由本段条目的 tag 归并出标题事件类型（如 [建仓·止损] → 建仓）。"""
+        labels: list[str] = []
+        for tag, _ in entries:
+            label = str(tag or "").strip().strip("[]").strip()
+            if "·" in label:
+                label = label.split("·", 1)[0].strip()
+            if not label:
+                label = "事件"
+            if label not in labels:
+                labels.append(label)
+        return "|".join(labels) if labels else "事件"
+
     def emit(self, entries: list[tuple[str, str]], level: str = "info") -> bool:
         """entries: [(tag, text), ...]；写入关键日志文件并同步输出到普通日志。"""
         if not self.enabled:
             return False
+        if not entries:
+            return True
         ts = bj_time_str()
-        lines = [f"{ts} 北京 | {self.bot_label} | {tag} | {text}" for tag, text in entries]
+        lines = [f"{ts}（北京时间） | {self.bot_label} | {tag} | {text}" for tag, text in entries]
+        header = f"{'-' * 25}{ts} {self._event_title(entries)}{'-' * 25}"
         try:
             with _FileLock(self.lock_path):
                 self._rotate_locked()
-                payload = ("\n".join(lines) + "\n").encode("utf-8")
+                payload = ("\n\n" + header + "\n" + "\n".join(lines) + "\n").encode("utf-8")
                 fd = os.open(str(self.log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
                 try:
                     os.write(fd, payload)

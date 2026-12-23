@@ -641,7 +641,7 @@ def parse_keylog(path):
     rotated = path.with_name(f"{path.stem}.{yesterday}{path.suffix}")
     if rotated.exists():
         files.append(rotated)
-    line_re = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) 北京 \| .*? \| (\[[^\]]+\]) \| (.*)$")
+    line_re = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*(?:北京|（北京时间）)\s*\| .*? \| (\[[^\]]+\]) \| (.*)$")
     for file_path in files:
         for line in read_tail_lines(file_path, 256 * 1024):
             m = line_re.match(line.strip())
