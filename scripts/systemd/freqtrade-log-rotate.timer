@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily ds strategy log rotation (Beijing 00:00:05)
+
+[Timer]
+OnCalendar=*-*-* 00:00:05 Asia/Shanghai
+AccuracySec=1s
+Unit=freqtrade-log-rotate.service
+
+[Install]
+WantedBy=timers.target

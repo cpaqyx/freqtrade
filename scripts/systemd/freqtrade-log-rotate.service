@@ -1,0 +1,9 @@
+[Unit]
+Description=Rotate ds strategy logs in logs/ (copytruncate)
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/git/freqtrade
+ExecStart=/bin/bash /opt/git/freqtrade/scripts/rotate_logs_ds.sh

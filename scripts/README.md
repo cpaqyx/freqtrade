@@ -190,3 +190,40 @@ sudo bash scripts/dynamic_sell_start_all.sh
 - 先 `systemctl enable`（保持开机自启）并启动数据定时器，再逐个启动策略服务；随后等待每个服务 `active` 且本地 API `ping` 成功。
 - 等待就绪秒数默认 90（启动前会预刷新辅助数据），可用 `--wait 120` 或环境变量 `DS_START_WAIT_SECS=120` 调整。
 - 输出每个策略的 PID 与 API 端口探测结果；退出码：`0` 全部 active 且 API 正常，`1` 有服务未 active 或 API 探测失败，`2` 参数或环境错误。
+
+---
+
+## 日志按天归档（rotate_logs_ds.sh + systemd timer）
+
+把 `logs/` 顶层 10 个策略的以下文件每天按天归档（copytruncate，不重启服务）：
+
+- `logs/ds_<exchange>_<coin>_live_stdout.log`
+- `logs/ds_<exchange>_<coin>_live_stderr.log`
+- `logs/ds_<exchange>_<coin>_data_update.log`
+- `logs/ds_<exchange>_<coin>_live_data.log`
+
+归档文件：`logs/ds_<exchange>_<coin>_xxx.YYYY-MM-DD.log`（归档日期为北京时间“昨天”），归档成功后清空原文件，服务继续写同一 inode。`logs/dynamic_sell/`、`.lock`、`webserver_*` 等无关文件不处理。默认保留 90 天。
+
+```bash
+cd /opt/git/freqtrade
+
+# 预览（不修改文件）
+bash scripts/rotate_logs_ds.sh --dry-run
+
+# 手动执行一次（首次会把现有内容整体归档为昨天日期并清空当前文件）
+bash scripts/rotate_logs_ds.sh
+
+# 安装并启用每日定时器（每天北京时间 00:00:05）
+cp scripts/systemd/freqtrade-log-rotate.service /etc/systemd/system/
+cp scripts/systemd/freqtrade-log-rotate.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now freqtrade-log-rotate.timer
+systemctl list-timers freqtrade-log-rotate.timer
+```
+
+说明：
+
+- 使用 copytruncate 而非 rename：systemd 的 `append:` 日志句柄不会跟随重命名，只有清空原文件进程才会继续写新内容。
+- 手动执行可加 `--date YYYY-MM-DD` 指定归档日期、`--keep-days N` 覆盖保留天数、`--root DIR` 指定目录。
+- 空文件跳过不生成归档；目标归档已存在时跳过，不覆盖、不清空当前文件。
+- 归档日期早于“归档日期 − 保留天数”的归档文件会被自动清理。
