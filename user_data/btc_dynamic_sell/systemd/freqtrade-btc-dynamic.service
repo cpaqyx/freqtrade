@@ -6,8 +6,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 # 按实际运行用户修改（如 ubuntu / root）
-User=ubuntu
-Group=ubuntu
+User=root
+Group=root
 WorkingDirectory=/opt/git/freqtrade
 # 确保日志目录存在（StandardOutput/StandardError append 依赖该目录）
 ExecStartPre=/bin/mkdir -p /opt/git/freqtrade/logs
