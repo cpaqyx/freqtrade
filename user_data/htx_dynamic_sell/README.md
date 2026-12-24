@@ -204,6 +204,11 @@ sudo bash user_data/htx_dynamic_sell/cleanup_invalid_orders.sh --apply   # 备�
 > `1067 The order_id field is invalid`。代码侧已在下单后校验订单号并拒绝落库，同时打印 HTX
 > 原始响应（`HTX raw response: ...`）。清理脚本只处理 `is_open=1、amount=0、订单号无效` 的记录，
 > 清理前会检查 HTX 持仓/挂单，有持仓/挂单或接口失败时拒绝清理。
+>
+> 无法下单（`Exchange returned no valid order id ... HTX raw response: {"code":1497,...}`）：
+> HTX 账户为**双向持仓（dual_side）**时，下单必须带 `position_side=long/short`。适配层启动时
+> 自动查询持仓模式并按开/平仓方向补齐该参数（开空 `sell+short`、平空 `buy+short+reduceOnly`），
+> 同时开启 ccxt `enableLastJsonResponse` 以保留 HTX 原始错误响应。
 
 环境变量：`DS_COIN`（btc/eth/sol）、`DS_CONFIG`、`DS_PROXY`、`DS_API_PORT`、`DS_LISTEN_IP`、`DS_DB_URL`。
 

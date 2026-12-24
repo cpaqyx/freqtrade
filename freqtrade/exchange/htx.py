@@ -3,6 +3,8 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
+import ccxt
+
 from freqtrade.constants import BuySell
 from freqtrade.enums import CandleType, MarginMode, TradingMode
 from freqtrade.exceptions import InvalidOrderException
@@ -55,14 +57,68 @@ class Htx(Exchange):
         (TradingMode.FUTURES, MarginMode.CROSS),
     ]
 
+    # HTX 账户可能是双向持仓（dual_side / hedge）或单向持仓（single_side）；
+    # 双向持仓下单必须带 position_side=long/short，否则 HTX 返回 code=1497。
+    _htx_dual_side: bool | None = None
+
     @property
     def _ccxt_config(self) -> dict:
         cfg = dict(super()._ccxt_config)
+        # 让 ccxt 保存最近一次响应原文，便于排查未映射的 HTX 业务错误码。
+        cfg.setdefault("enableLastJsonResponse", True)
         if self.trading_mode == TradingMode.FUTURES:
             opts = dict(cfg.get("options") or {})
             opts.setdefault("defaultMarginMode", "cross")
             cfg["options"] = opts
         return cfg
+
+    def _load_htx_position_mode(self, force: bool = False) -> bool | None:
+        """查询并缓存 HTX 持仓模式；返回 True 表示双向持仓（dual_side）。"""
+        if not force and self._htx_dual_side is not None:
+            return self._htx_dual_side
+        if self.trading_mode != TradingMode.FUTURES:
+            self._htx_dual_side = False
+            return False
+        try:
+            resp = self._api.contractPrivateGetV5PositionMode()
+            data = resp.get("data") if isinstance(resp, dict) else None
+            mode = data.get("position_mode") if isinstance(data, dict) else None
+            if mode in ("dual_side", "single_side"):
+                self._htx_dual_side = mode == "dual_side"
+                logger.info("HTX position mode: %s", mode)
+            else:
+                logger.warning("Unexpected HTX position mode response: %s", resp)
+        except ccxt.BaseError as e:
+            logger.warning("Unable to query HTX position mode: %s", e)
+        return self._htx_dual_side
+
+    def additional_exchange_init(self) -> None:
+        super().additional_exchange_init()
+        if self.trading_mode == TradingMode.FUTURES and not self._config.get("dry_run"):
+            self._load_htx_position_mode(force=True)
+
+    def _get_params(
+        self,
+        side: BuySell,
+        ordertype: str,
+        leverage: float,
+        reduceOnly: bool,
+        time_in_force: str = "GTC",
+    ) -> dict:
+        params = super()._get_params(
+            side=side,
+            ordertype=ordertype,
+            leverage=leverage,
+            reduceOnly=reduceOnly,
+            time_in_force=time_in_force,
+        )
+        if self.trading_mode == TradingMode.FUTURES and not self._config.get("dry_run"):
+            if self._load_htx_position_mode():
+                # 双向持仓：开多(buy,非平仓)/平空(buy,平仓) 均为 long，
+                # 开空(sell,非平仓)/平多(sell,平仓) 均为 short。
+                is_long = (side == "buy") != reduceOnly
+                params["position_side"] = "long" if is_long else "short"
+        return params
 
     async def _async_get_candle_history(
         self,
@@ -170,6 +226,8 @@ class Htx(Exchange):
             if "no valid order id" not in str(e):
                 raise
             raw = getattr(self._api, "last_json_response", None)
+            if raw is None:
+                raw = getattr(self._api, "last_http_response", None)
             raw_str = str(raw)
             if len(raw_str) > 1000:
                 raw_str = raw_str[:1000] + "...(truncated)"
