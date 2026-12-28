@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# 每日按天归档 10 个策略在 logs/ 顶层的 ds_*.log（copytruncate，无需停止/重启服务）。
-# 归档文件：<原名去掉 .log>.YYYY-MM-DD.log；归档后清空当前文件，服务继续写同一 inode。
-# 默认归档日期为北京时间“昨天”，保留 90 天。
+# 每日把 logs/ 顶层 10 个策略的当天日志追加到同名 .his.log 尾部，然后清空当前文件
+# （copytruncate，无需停止/重启服务；当前文件继续由 systemd 写入同一 inode）。
+# 处理对象：ds_<exchange>_<coin>_{live_stdout,live_stderr,data_update,live_data}.log
+# 追加目标：<原名去掉 .log>.his.log
 set -uo pipefail
 export TZ=Asia/Shanghai
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DRY_RUN=0
-KEEP_DAYS=90
-ARCHIVE_DATE=""
 
 usage() {
     cat <<'EOF'
@@ -17,28 +16,24 @@ usage() {
 
 选项:
   --dry-run            只预览，不修改任何文件
-  --date YYYY-MM-DD    指定归档日期（默认：北京时间昨天）
-  --keep-days N        归档保留天数（默认 90；早于 归档日期-N 天的归档会删除）
   --root DIR           指定项目根目录（默认脚本上级目录）
   -h, --help           显示帮助
 
-归档对象（仅 logs/ 顶层）:
+处理对象（仅 logs/ 顶层）:
   ds_<exchange>_<coin>_live_stdout.log
   ds_<exchange>_<coin>_live_stderr.log
   ds_<exchange>_<coin>_data_update.log
   ds_<exchange>_<coin>_live_data.log
+
+行为:
+  把当前文件内容追加到 <原名去掉 .log>.his.log 尾部，成功后清空当前文件；
+  当前文件只保留当天内容，空文件跳过。
 EOF
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --dry-run) DRY_RUN=1; shift ;;
-        --date)
-            [ $# -ge 2 ] || { echo "[错误] --date 需要参数 YYYY-MM-DD" >&2; exit 2; }
-            ARCHIVE_DATE="$2"; shift 2 ;;
-        --keep-days)
-            [ $# -ge 2 ] || { echo "[错误] --keep-days 需要非负整数" >&2; exit 2; }
-            KEEP_DAYS="$2"; shift 2 ;;
         --root)
             [ $# -ge 2 ] || { echo "[错误] --root 需要目录参数" >&2; exit 2; }
             ROOT="$2"; shift 2 ;;
@@ -47,35 +42,21 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-if ! [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]]; then
-    echo "[错误] --keep-days 必须是非负整数: $KEEP_DAYS" >&2
-    exit 2
-fi
-
 ROOT="$(cd "$ROOT" 2>/dev/null && pwd)" || { echo "[错误] 根目录不存在" >&2; exit 2; }
 LOG_DIR="$ROOT/logs"
 [ -d "$LOG_DIR" ] || { echo "[错误] 日志目录不存在: $LOG_DIR" >&2; exit 2; }
 
-if [ -z "$ARCHIVE_DATE" ]; then
-    ARCHIVE_DATE="$(date -d 'yesterday' +%F)"
-fi
-if ! [[ "$ARCHIVE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -d "$ARCHIVE_DATE" +%F >/dev/null 2>&1; then
-    echo "[错误] 非法归档日期: $ARCHIVE_DATE" >&2
-    exit 2
-fi
-
 if [ "$DRY_RUN" -eq 0 ] && command -v flock >/dev/null 2>&1; then
     LOCK_FILE="$LOG_DIR/.rotate_logs_ds.lock"
-    exec 9>"$LOCK_FILE"
+    exec 9>>"$LOCK_FILE"
     if ! flock -n 9; then
         echo "[跳过] 已有日志轮转任务在执行"
         exit 0
     fi
 fi
 
-archived=0
+appended=0
 skipped_empty=0
-skipped_exists=0
 failed=0
 
 shopt -s nullglob
@@ -91,69 +72,56 @@ for f in "$LOG_DIR"/ds_*.log; do
         continue
     fi
     stem="${base%.log}"
-    target="$LOG_DIR/${stem}.${ARCHIVE_DATE}.log"
-    if [ -e "$target" ]; then
-        echo "[跳过] 目标归档已存在: ${target##*/}"
-        skipped_exists=$((skipped_exists + 1))
-        continue
-    fi
+    target="$LOG_DIR/${stem}.his.log"
     size="$(wc -c < "$f" | tr -d ' ')"
     if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[预览] ${base} -> ${target##*/} (${size} bytes)"
-        archived=$((archived + 1))
+        echo "[预览] ${base} 追加到 ${target##*/} (${size} bytes) 并清空当前文件"
+        appended=$((appended + 1))
         continue
     fi
-    tmp="$LOG_DIR/.${stem}.${ARCHIVE_DATE}.log.tmp.$$"
-    if ! cp -p -- "$f" "$tmp" || ! mv -- "$tmp" "$target"; then
+
+    tmp="$LOG_DIR/.${stem}.append.tmp.$$"
+    if ! cp -p -- "$f" "$tmp"; then
         rm -f -- "$tmp"
-        echo "[错误] 归档失败: ${base}" >&2
+        echo "[错误] 复制当前日志失败: ${base}" >&2
         failed=$((failed + 1))
         continue
     fi
-    if command -v truncate >/dev/null 2>&1; then
-        if ! truncate -s 0 -- "$f"; then
-            echo "[错误] 清空原文件失败: ${base}（归档已生成: ${target##*/}）" >&2
-            failed=$((failed + 1))
-            continue
-        fi
-    else
-        if ! : > "$f"; then
-            echo "[错误] 清空原文件失败: ${base}（归档已生成: ${target##*/}）" >&2
-            failed=$((failed + 1))
-            continue
-        fi
-    fi
-    echo "[归档] ${base} -> ${target##*/} (${size} bytes)"
-    archived=$((archived + 1))
-done
 
-cutoff="$(date -d "$ARCHIVE_DATE - $KEEP_DAYS days" +%F)"
-removed=0
-for f in "$LOG_DIR"/ds_*.log; do
-    [ -f "$f" ] || continue
-    base="${f##*/}"
-    if [[ "$base" =~ ^ds_.*_(live_stdout|live_stderr|data_update|live_data)\.([0-9]{4}-[0-9]{2}-[0-9]{2})\.log$ ]]; then
-        adate="${BASH_REMATCH[2]}"
-        if [[ "$adate" < "$cutoff" ]]; then
-            if [ "$DRY_RUN" -eq 1 ]; then
-                echo "[预览] 删除过期归档: ${base} (${adate} < ${cutoff})"
-            else
-                rm -f -- "$f" && echo "[清理] 删除过期归档: ${base} (${adate} < ${cutoff})" || {
-                    echo "[错误] 删除过期归档失败: ${base}" >&2
-                    failed=$((failed + 1))
-                }
-            fi
-            removed=$((removed + 1))
-        fi
+    created=0
+    if [ -f "$target" ]; then
+        old_size="$(wc -c < "$target" | tr -d ' ')"
+    else
+        old_size=0
+        created=1
     fi
+    if ! cat -- "$tmp" >> "$target"; then
+        rm -f -- "$tmp"
+        echo "[错误] 追加到 ${target##*/} 失败: ${base}" >&2
+        failed=$((failed + 1))
+        continue
+    fi
+    if ! truncate -s 0 -- "$f" 2>/dev/null && ! : > "$f"; then
+        if [ "$created" -eq 1 ]; then
+            rm -f -- "$target"
+        else
+            truncate -s "$old_size" -- "$target" 2>/dev/null || true
+        fi
+        rm -f -- "$tmp"
+        echo "[错误] 清空当前日志失败: ${base}" >&2
+        failed=$((failed + 1))
+        continue
+    fi
+    rm -f -- "$tmp"
+    echo "[追加] ${base} -> ${target##*/} (${size} bytes)，当前文件已清空"
+    appended=$((appended + 1))
 done
 
 echo "----"
-echo "归档日期: ${ARCHIVE_DATE}（北京时间）  保留: ${KEEP_DAYS} 天  截止日期: ${cutoff}"
 if [ "$DRY_RUN" -eq 1 ]; then
-    echo "预览：待归档 ${archived}，空文件跳过 ${skipped_empty}，已存在跳过 ${skipped_exists}，待清理过期 ${removed}，失败 ${failed}"
+    echo "预览：待追加 ${appended}，空文件跳过 ${skipped_empty}，失败 ${failed}"
 else
-    echo "完成：归档 ${archived}，空文件跳过 ${skipped_empty}，已存在跳过 ${skipped_exists}，清理过期 ${removed}，失败 ${failed}"
+    echo "完成：已追加 ${appended}，空文件跳过 ${skipped_empty}，失败 ${failed}"
 fi
 [ "$failed" -eq 0 ] || exit 1
 exit 0

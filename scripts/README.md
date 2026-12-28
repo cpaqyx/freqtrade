@@ -122,7 +122,7 @@ bash scripts/check_live_health.sh --window 30 --no-color
   - Binance：`logs/dynamic_sell/ds_binance_{btc,eth,bnb,sol}_{live|dryrun}.log`
   - HTX：`logs/dynamic_sell/ds_htx_{btc,eth,sol}_{live|dryrun}.log`
   - Bitget：`logs/dynamic_sell/ds_bitget_{btc,eth,sol}_{live|dryrun}.log`
-  - 轮转文件 `ds_<ex>_<coin>_<live|dryrun>.YYYY-MM-DD.log`、去重状态 `ds_<ex>_<coin>_<live|dryrun>.log.state.json`、文件锁 `ds_<ex>_<coin>_<live|dryrun>.log.lock` 同目录。
+  - 关键日志现为单文件写入：不再按天生成日期归档；旧日期归档由 `merge_ds_logs.sh` 合并回主文件。去重状态 `ds_<ex>_<coin>_<live|dryrun>.log.state.json`、文件锁 `ds_<ex>_<coin>_<live|dryrun>.log.lock` 同目录。
 - 普通日志/锁/辅助数据（`logs/` 根目录）：
   - `ds_binance_btc_live_stdout.log` / `ds_binance_btc_live_stderr.log`、`ds_binance_btc_live_data.log`、`ds_binance_btc_data_update.log`、`ds_binance_btc_live.lock`
   - `ds_binance_{eth,bnb,sol}_{live_stdout,live_stderr,live_data,data_update}.log`、`ds_binance_<coin>_live.lock`
@@ -193,27 +193,62 @@ sudo bash scripts/dynamic_sell_start_all.sh
 
 ---
 
-## 日志按天归档（rotate_logs_ds.sh + systemd timer）
+## 日志合并与每日累加（merge_ds_logs.sh / rotate_logs_ds.sh + systemd timer）
 
-把 `logs/` 顶层 10 个策略的以下文件每天按天归档（copytruncate，不重启服务）：
+### 1. 关键事件日志（logs/dynamic_sell/）
+
+- 每个策略只写一个文件：`logs/dynamic_sell/ds_<exchange>_<coin>_{live|dryrun}.log`；
+- 不再按天拆分为 `.YYYY-MM-DD.log`（不再保留 90 天清理逻辑），后续追加到同一文件；
+- 旧的日期归档由 `merge_ds_logs.sh` 按日期顺序合并回主文件并删除。
+
+### 2. 普通日志（logs/ 顶层）
+
+处理对象（仅这 4 类）：
 
 - `logs/ds_<exchange>_<coin>_live_stdout.log`
 - `logs/ds_<exchange>_<coin>_live_stderr.log`
 - `logs/ds_<exchange>_<coin>_data_update.log`
 - `logs/ds_<exchange>_<coin>_live_data.log`
 
-归档文件：`logs/ds_<exchange>_<coin>_xxx.YYYY-MM-DD.log`（归档日期为北京时间“昨天”），归档成功后清空原文件，服务继续写同一 inode。`logs/dynamic_sell/`、`.lock`、`webserver_*` 等无关文件不处理。默认保留 90 天。
+- 当前文件只保存当天内容；
+- 每天北京时间 00:00:05，`rotate_logs_ds.sh` 把当前文件内容追加到 `<原名去掉 .log>.his.log` 尾部，再清空当前文件（copytruncate，不重启服务）；
+- 例如 `ds_binance_bnb_data_update.log` 追加到 `ds_binance_bnb_data_update.his.log`；
+- 现有 `.YYYY-MM-DD.log` 由 `merge_ds_logs.sh` 按日期顺序合并进 `.his.log` 并删除。
+
+### 3. 合并现有历史日志（merge_ds_logs.sh）
 
 ```bash
 cd /opt/git/freqtrade
 
-# 预览（不修改文件）
-bash scripts/rotate_logs_ds.sh --dry-run
+# 建议先停止 10 个策略（合并关键日志时脚本本身也会获取对应文件锁）
+sudo bash scripts/dynamic_sell_stop_all.sh
 
-# 手动执行一次（首次会把现有内容整体归档为昨天日期并清空当前文件）
+# 预览（不修改/删除任何文件）
+bash scripts/merge_ds_logs.sh --dry-run
+
+# 执行合并：关键日志并回主文件，普通日志并入 .his.log，并删除日期归档
+bash scripts/merge_ds_logs.sh
+
+sudo bash scripts/dynamic_sell_start_all.sh
+bash scripts/check_live_health.sh --no-color
+```
+
+说明：
+
+- 关键日志：把 `ds_<ex>_<coin>_<live|dryrun>.YYYY-MM-DD.log` 按日期从旧到新排列，拼在现有主文件内容之前，原子替换主文件，成功后删除日期归档；
+- 普通日志：把日期归档按日期从旧到新追加到 `.his.log`（若 `.his.log` 已存在则保留其原有内容在前），当前 `ds_...log` 不动；
+- 脚本与 `rotate_logs_ds.sh` 共用 `logs/.rotate_logs_ds.lock`，避免合并与每日追加同时执行；关键日志组内还会获取对应的 `.log.lock`；
+- 幂等：没有日期归档时不修改任何文件；`--root DIR` 可指定其他根目录做测试。
+
+### 4. 每日累加定时器
+
+```bash
+cd /opt/git/freqtrade
+
+bash scripts/rotate_logs_ds.sh --dry-run
 bash scripts/rotate_logs_ds.sh
 
-# 安装并启用每日定时器（每天北京时间 00:00:05）
+# 若尚未安装 timer（之前已安装可只更新 service 描述后 daemon-reload）
 cp scripts/systemd/freqtrade-log-rotate.service /etc/systemd/system/
 cp scripts/systemd/freqtrade-log-rotate.timer /etc/systemd/system/
 systemctl daemon-reload
@@ -223,7 +258,6 @@ systemctl list-timers freqtrade-log-rotate.timer
 
 说明：
 
-- 使用 copytruncate 而非 rename：systemd 的 `append:` 日志句柄不会跟随重命名，只有清空原文件进程才会继续写新内容。
-- 手动执行可加 `--date YYYY-MM-DD` 指定归档日期、`--keep-days N` 覆盖保留天数、`--root DIR` 指定目录。
-- 空文件跳过不生成归档；目标归档已存在时跳过，不覆盖、不清空当前文件。
-- 归档日期早于“归档日期 − 保留天数”的归档文件会被自动清理。
+- 只处理上述 4 类当天文件；`logs/dynamic_sell/`、`.his.log`、`.lock`、`webserver_*` 等不处理；
+- 使用 copytruncate 而非 rename：systemd 的 `append:` 句柄不会跟随重命名，只有清空原文件进程才会继续写新内容；
+- 空文件跳过；timer 每天北京时间 00:00:05 执行。

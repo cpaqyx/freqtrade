@@ -1,5 +1,5 @@
 [Unit]
-Description=Rotate ds strategy logs in logs/ (copytruncate)
+Description=Append ds strategy logs to .his.log and truncate (copytruncate)
 
 [Service]
 Type=oneshot

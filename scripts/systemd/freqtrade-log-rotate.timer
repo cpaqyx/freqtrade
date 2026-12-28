@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily ds strategy log rotation (Beijing 00:00:05)
+Description=Daily ds strategy log append to .his.log (Beijing 00:00:05)
 
 [Timer]
 OnCalendar=*-*-* 00:00:05 Asia/Shanghai

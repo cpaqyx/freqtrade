@@ -13,7 +13,7 @@
   随后是原有格式的内容行（``YYYY-MM-DD HH:MM:SS（北京时间） | 币种 | [标签] | 内容``）；
 - 普通日志 ERROR 及以上级别会由 :class:`KeyLogErrorHandler` 自动归类捕获为“异常”，
   同一类别（按北京时间自然日）只记录一次；自身输出（[KEY]）不会被再次捕获；
-- 每个自然日首次写入时把前一天的 ``<file_prefix>_<coin>_live.log`` 轮转为 ``<file_prefix>_<coin>_live.<日期>.log``，保留 N 天。
+- 关键日志始终追加到单一文件（不再按自然日拆分为 ``<日期>.log`` 轮转文件）。
 """
 from __future__ import annotations
 
@@ -156,7 +156,6 @@ class KeyLogger:
         self.log_path = lp
         self.lock_path = self.log_path.with_name(self.log_path.name + ".lock")
         self.shared_state_path = self.log_path.with_name(self.log_path.name + ".state.json")
-        self.keep_days = int(self.config.get(f"{prefix}_keylog_keep_days", 90) or 90)
         cfg_state = self.config.get(f"{prefix}_keylog_state_file")
         if cfg_state:
             sp = Path(str(cfg_state))
@@ -259,48 +258,7 @@ class KeyLogger:
             self._once_cache[cache_key] = True
         return result if result else False
 
-    # ------------------------------------------------------------------ 文件写入 / 轮转
-    def _prune_locked(self) -> None:
-        try:
-            stem, suffix = self.log_path.stem, self.log_path.suffix
-            cutoff = datetime.now(BJ_TZ).date() - timedelta(days=max(1, self.keep_days))
-            for p in self.log_path.parent.glob(f"{stem}.*{suffix}"):
-                part = p.name[len(stem) + 1 : -len(suffix)] if suffix else p.name[len(stem) + 1 :]
-                try:
-                    d = datetime.strptime(part, "%Y-%m-%d").date()
-                except ValueError:
-                    continue
-                if d < cutoff:
-                    p.unlink(missing_ok=True)
-        except Exception:
-            pass
-
-    def _rotate_locked(self) -> None:
-        if not self.log_path.exists():
-            return
-        try:
-            st = self.log_path.stat()
-            if st.st_size == 0:
-                return
-            mtime_day = datetime.fromtimestamp(st.st_mtime, BJ_TZ).date()
-        except OSError:
-            return
-        today = datetime.now(BJ_TZ).date()
-        if mtime_day >= today:
-            return
-        stem, suffix = self.log_path.stem, self.log_path.suffix
-        target = self.log_path.with_name(f"{stem}.{mtime_day.isoformat()}{suffix}")
-        try:
-            if target.exists():
-                with open(target, "ab") as dst, open(self.log_path, "rb") as src:
-                    dst.write(src.read())
-                self.log_path.unlink()
-            else:
-                os.replace(self.log_path, target)
-        except OSError:
-            return
-        self._prune_locked()
-
+    # ------------------------------------------------------------------ 文件写入
     @staticmethod
     def _event_title(entries: list[tuple[str, str]]) -> str:
         """由本段条目的 tag 归并出标题事件类型（如 [建仓·止损] → 建仓）。"""
@@ -326,7 +284,6 @@ class KeyLogger:
         header = f"{'-' * 25}{ts} {self._event_title(entries)}{'-' * 25}"
         try:
             with _FileLock(self.lock_path):
-                self._rotate_locked()
                 payload = ("\n\n" + header + "\n" + "\n".join(lines) + "\n").encode("utf-8")
                 fd = os.open(str(self.log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
                 try:

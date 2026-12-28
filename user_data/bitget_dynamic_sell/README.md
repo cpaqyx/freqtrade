@@ -95,7 +95,7 @@ user_data/data_bitget_live/<coin>/      # 运行期辅助数据：funding_rate_<
   - 实盘：`logs/dynamic_sell/ds_bitget_<coin>_live.log`（如 `logs/dynamic_sell/ds_bitget_btc_live.log`）
   - dry-run：`logs/dynamic_sell/ds_bitget_<coin>_dryrun.log`（每行带 `[模拟]` 标记）
 - 记录建仓（含初始止损/依据）、调整止损、平仓、非正常平仓、异常、未建仓原因；同时以 `[KEY]` 前缀输出到普通日志。
-- 轮转：北京时间跨天后首次写入时重命名为 `logs/dynamic_sell/ds_bitget_<coin>_live.YYYY-MM-DD.log`，默认保留 90 天（`ds_keylog_keep_days`）。
+- 单文件：始终追加到 `logs/dynamic_sell/ds_bitget_<coin>_live.log`，不再按天拆分为日期文件。
 - 状态文件：`user_data/data_bitget_live/<coin>/keylog_state.json`；配置开关 `ds_keylog_enabled` 等与 HTX 版一致。
 
 ---

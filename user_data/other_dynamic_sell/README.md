@@ -229,7 +229,7 @@ qlib 报告 `quarter_v6` 全区间 518 笔（+3086.84%、年化 79.05%、夏普 
 ## 关键事件日志（按币种独立文件）
 
 - 目录：统一存放于 `logs/dynamic_sell/`；文件名为 `ds_{交易所}_{coin}_{live|dryrun}.log`（如 `logs/dynamic_sell/ds_binance_eth_live.log`、`ds_binance_bnb_live.log`、`ds_binance_sol_live.log`；BTC 为 `ds_binance_btc_live.log`；HTX 为 `ds_htx_<coin>_live.log`，Bitget 为 `ds_bitget_<coin>_live.log`；服务器路径 `/opt/git/freqtrade/logs/dynamic_sell/`）；写入时加文件锁；每条同时以 `[KEY]` 前缀输出到普通日志（站点可见）。
-- 轮转：北京时间跨天后首次写入时把前一天文件重命名为 `ds_<exchange>_<coin>_live.YYYY-MM-DD.log`，保留 90 天。
+- 单文件：始终追加到 `ds_<exchange>_<coin>_live.log`，不再按天拆分为日期文件。
 - 记录内容：
   - `[建仓]` / `[建仓·止损]` / `[建仓·依据]`：建仓时间、交易对、方向、杠杆、保证金、名义金额、数量、成交价、手续费、初始止损价、止损价格偏离%、止损保证金亏损%、信号日/模型/多空 score 与门槛/趋势过滤/入场闸门/今日开盘/滚仓账本等依据；
   - `[调整止损]`：调整时间、交易对、触发参照日线、当前价、当前浮盈%与金额、调整前后止损价；
