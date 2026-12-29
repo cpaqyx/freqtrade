@@ -15,7 +15,7 @@
 默认导出 ETH/SOL/BNB：
 - ETH 主推 quarter_v6/2026-Q4，备选 annual/2026
 - SOL 主推 quarter_v6/2026-Q4，备选 annual/2026
-- BNB 主推 month/2026-12，备选 annual/2026
+- BNB 主推 annual/2026（2026-12-28 buffer10 推荐；旧 month/2026-12 已废弃）
 
 用法：
     python scripts/other_dynamic_sell/export_qlib_models.py \
@@ -32,8 +32,8 @@ from pathlib import Path
 
 FREQTRADE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_QLIB_ROOT = Path("E:/git/qlib")
-DEFAULT_LIVE = {"eth": "quarter_v6", "sol": "quarter_v6", "bnb": "month"}
-DEFAULT_SCHEMES = ["annual", "quarter_v6", "month"]
+DEFAULT_LIVE = {"eth": "quarter_v6", "sol": "quarter_v6", "bnb": "annual"}
+DEFAULT_SCHEMES = ["annual", "quarter_v6"]
 
 
 def _lf_bytes(path: Path) -> bytes:
@@ -228,7 +228,7 @@ def main():
     ap.add_argument("--qlib-root", default=str(DEFAULT_QLIB_ROOT))
     ap.add_argument("--coins", default="eth,sol,bnb")
     ap.add_argument("--live-schemes", default=None,
-                    help="如 eth=quarter_v6,sol=quarter_v6,bnb=month")
+                    help="如 eth=quarter_v6,sol=quarter_v6,bnb=annual")
     ap.add_argument("--schemes", default=",".join(DEFAULT_SCHEMES))
     ap.add_argument("--out-parent", default=str(FREQTRADE_ROOT / "user_data/models"))
     args = ap.parse_args()

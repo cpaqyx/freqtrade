@@ -3,6 +3,14 @@
   "fold": "2026",
   "side": "short",
   "symbol": "BNBUSDT",
+  "version": "bnbusdt_fold2026_buf10_20261209_202612282345_8442c07f",
+  "git_commit": "8442c07f",
+  "generated_at": "2026-12-28T23:46:01",
+  "data_last_date": "2026-12-09",
+  "buffer_days": 10,
+  "buffer_end": "2026-01-10 00:00:00",
+  "valid_rule": "buffer10: 验证集保留全部验证行，平仓日 > buffer_end 的按 buffer_end 收盘价强制平仓",
+  "threshold_rule": "固定分数最高的 50%（验证集全部信号 score 的 0.5 分位；purged 口径）",
   "alpha": 0.75,
   "best_iter": 189,
   "threshold": -0.00427616582614627,
@@ -14,7 +22,7 @@
   "train_end": "2024-12-31 00:00:00",
   "valid_start": "2025-01-01 00:00:00",
   "valid_end": "2025-12-31 00:00:00",
-  "test_start": "2026-01-01 00:00:00",
+  "test_start": "2026-01-11 00:00:00",
   "test_end": "2026-12-31 00:00:00",
   "model_file": "model.txt",
   "feature_list_file": "feature_list.json",
@@ -22,7 +30,20 @@
   "sha256": {
     "model.txt": "10d7d5bfb1671becd968f596e80ed60122411c704e17717d3df4fd97baaece33"
   },
-  "source_version": "bnbusdt_fold2026_20261209_202612181513_9ec649c7",
-  "source_git_commit": "9ec649c7",
-  "source_dir": "E:\\git\\qlib\\.qlib\\other\\bnb\\freqtrade_export\\bnbusdt_fold2026_20261209_202612181513_9ec649c7"
+  "files_sha256": {
+    "model.txt": "10d7d5bfb1671becd968f596e80ed60122411c704e17717d3df4fd97baaece33",
+    "feature_list.json": "b1303af404c17543f150897a50aff3b66391deaaedc4b1fff7aa25fa6eb1c6f1",
+    "scaler.json": "df65dc4002fbfd5dd8ae54df4b9a981f6587685053c02850bd61d8b51456b769"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "b227671d337655dcb7664e8029d5deed8b7c33c6cd0dedc80fe85c0a56f91d5a",
+    "feature_list_short.json": "f2e5e3f4da8354198640f715565363087732edcc3677324be1f7f50ec5c714e2",
+    "model_long.txt": "9704d1f7572f3a7470fd96377fcca91847119258f4283bc7906728a1db9fc61e",
+    "model_short.txt": "341678b2ecfe42f0747867f712ea9044a86f2428a41f2eac98d153383e67c05e",
+    "scaler_long.json": "e3b3626a96c12c747a3887b9c5f221a88d976906fcc45de74f9b4af3323a5da0",
+    "scaler_short.json": "754194dd163297d61a8bad2aca1123e8f48819f29895ed595fc4686d399dfbc8"
+  },
+  "source_version": "bnbusdt_fold2026_buf10_20261209_202612282345_8442c07f",
+  "source_git_commit": "8442c07f",
+  "source_export_dir": ".qlib/other/bnb/freqtrade_export/bnbusdt_fold2026_buf10_20261209_202612282345_8442c07f"
 }

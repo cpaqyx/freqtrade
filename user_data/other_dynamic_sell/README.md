@@ -28,10 +28,12 @@ T 日收盘出信号、T+1 开盘入场；1x 单边单仓；动态止损（MA6 �
 | `user_data/other_dynamic_sell/systemd/` | `freqtrade-other-dynamic@.service`（`@eth`/`@sol`/`@bnb`）、`freqtrade-other-dynamic-data@.service` + `.timer`（每日 00:10 UTC） |
 | `user_data/other_dynamic_sell/README.md` | 本文件 |
 | `user_data/other_dynamic_sell/LINUX_DEPLOY.md` | Linux 服务器部署步骤 |
-| `user_data/models/other_dynamic_sell_eth/` | ETH 模型：`quarter_v6/2026-Q4`（live，long 38 / short 36 特征）+ `annual/2026`（备选） |
-| `user_data/models/other_dynamic_sell_sol/` | SOL 模型：`quarter_v6/2026-Q4`（live，37/37）+ `annual/2026`（备选） |
-| `user_data/models/other_dynamic_sell_bnb/` | BNB 模型：`month/2026-12`（live，37/38）+ `annual/2026`（备选） |
+| `user_data/models/other_dynamic_sell_eth/` | ETH 模型：`quarter_v6/2026-Q4`（live，buffer10，long 38 / short 36 特征）+ `annual/2026`（旧备选） |
+| `user_data/models/other_dynamic_sell_sol/` | SOL 模型：`quarter_v6/2026-Q4`（live，buffer10，long 38 / short 37 特征）+ `annual/2026`（旧备选） |
+| `user_data/models/other_dynamic_sell_bnb/` | BNB 模型：`annual/2026`（live，buffer10，long 37 / short 38 特征）；旧 `month/2026-12` 已废弃（模型文件保留，不再出现在 registry） |
 | `scripts/other_dynamic_sell/export_qlib_models.py` | 从 qlib `.qlib/other/<coin>/freqtrade_export` 导出模型并生成 `registry.json` |
+| `scripts/other_dynamic_sell/build_qlib_alignment_data.py` | 用 qlib ETH/BNB/SOL 同源 OHLCV/资金费构造合成永续对齐数据（逐笔验证） |
+| `scripts/import_qlib_buf10_models.py` | 导入 2026-12-28 qlib buffer10 推荐模型（4 币）并更新 registry.live（校验 files_sha256） |
 | `scripts/other_dynamic_sell/update_aux_data.py` | 拉取资金费/恐慌贪婪（`--full` 忽略已有 CSV 全量重拉，资金费从 2019-09-01 起） |
 | `scripts/other_dynamic_sell/update_live_data.py` | 更新辅助数据 + `download-data`（1d/1h futures/mark + 1h funding） |
 | `scripts/other_dynamic_sell/live_data_daemon.py` | 辅助数据守护（`--once` 或常驻） |
@@ -68,8 +70,9 @@ T 日收盘出信号、T+1 开盘入场；1x 单边单仓；动态止损（MA6 �
 | `ds_sleeve_floor` / `ds_sleeve_cap_mult` | `20` / `1.5` | 滚仓下限（低于暂停开仓）与上限倍数（初始 `stake_amount` × 1.5，盈利超出转入 `reserve`） |
 | `ds_sleeve_file` | 默认数据目录下 `sleeve.json` | 可显式覆盖账本路径 |
 
-三币 `registry.live`：`eth` = `quarter_v6/2026-Q4`；`sol` = `quarter_v6/2026-Q4`；`bnb` = `month/2026-12`；
-三币均另导出 `annual/2026` 作为备选折（`alternates`）。模型有效期均到 **2026-12-31**。
+三币 `registry.live`（2026-12-28 buffer10 推荐）：`eth` = `quarter_v6/2026-Q4`；`sol` = `quarter_v6/2026-Q4`；`bnb` = `annual/2026`。
+- buffer10 测试窗口：ETH/SOL `quarter_v6` 为 `2026-10-11 ~ 2026-12-31`；BNB `annual` 为 `2026-01-11 ~ 2026-12-31`；
+- 模型有效期均到 **2026-12-31**；ETH/SOL 的 `annual/2026` 仍作为旧备选仅保留参考，不参与实盘。
 
 模型校验策略：
 - **过期**（当前日期超过 `test_end`）：仅日志 + 每日飞书/邮件告警（`model_expired`），**不拦截新入场**，策略照常运行；
@@ -122,7 +125,7 @@ sudo systemctl enable --now freqtrade-other-dynamic-data@eth.timer
 ```text
   1) ETH  端口 8087    模型 quarter_v6/2026-Q4
   2) SOL  端口 8088    模型 quarter_v6/2026-Q4
-  3) BNB  端口 8089    模型 month/2026-12
+  3) BNB  端口 8089    模型 annual/2026
   4) 全部（ETH, SOL, BNB）
   0) 退出（不启动任何币种）
 输入编号或币种（可多选，如 1 3 或 eth,sol；回车退出）:

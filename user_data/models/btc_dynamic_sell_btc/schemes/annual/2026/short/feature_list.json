@@ -74,5 +74,5 @@
     "funding_dev_7d": "aux",
     "fear_greed": "aux"
   },
-  "order": "模型输入顺序，按此顺序取列、标准化后喂给 LightGBM"
+  "order": "模型输入顺序，标准化后按此顺序喂给 LightGBM"
 }

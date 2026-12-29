@@ -59,8 +59,8 @@ chmod 600 user_data/config_other_dynamic_1d_{eth,sol,bnb}_live.json
 - `dry_run=false`、1 倍、`ds_entry_gate=true`、`ds_alert`（飞书 + 阿里云邮箱，收件人 `cpaqyx@gmail.com`）；
 - API 端口：eth `8087`、sol `8088`、bnb `8089`，`api_server.listen_ip_address=0.0.0.0`；
 - 代理：`127.0.0.1:7890`（`exchange.ccxt_config/ccxt_async_config`、`http_proxy`/`https_proxy`、`ds_update_proxy`）；
-- 模型：`ds_model_root=user_data/models/other_dynamic_sell_<coin>`，`ds_scheme` 留空使用 `registry.live`
-  （eth=`quarter_v6/2026-Q4`、sol=`quarter_v6/2026-Q4`、bnb=`month/2026-12`）；备选 `annual/2026` 可改 `ds_scheme=annual`、`ds_fold=2026`。
+- 模型：`ds_model_root=user_data/models/other_dynamic_sell_<coin>`，`ds_scheme`/`ds_fold` 留空使用 `registry.live`
+  （eth=`quarter_v6/2026-Q4`、sol=`quarter_v6/2026-Q4`、bnb=`annual/2026`，均为 2026-12-28 buffer10 推荐）；当前实盘配置显式写了 `ds_scheme/ds_fold`，升级 BNB 时需由 `month/2026-12` 改为 `annual/2026`。
 
 按环境覆盖（无需改配置文件，启动时自动生成 `.runtime_config_other_dynamic_<coin>_live.json`，权限 600）：
 
@@ -90,7 +90,7 @@ DS_COIN=eth bash user_data/other_dynamic_sell/start_dryrun.sh
 ```
 
 预期日志（可 grep `[MODEL]` `[DATA]` `[SIGNAL]` `[ALERT]`）：
-- `[MODEL] 模型校验通过: quarter_v6/2026-Q4 有效期 2026-10-01 ~ 2026-12-31，sha256 与特征列正常`
+- `[MODEL] 模型校验通过: quarter_v6/2026-Q4 有效期 2026-10-11 ~ 2026-12-31，sha256 与特征列正常`
 - `[DATA]` 112 列特征、数据质量通过、资金费/恐慌贪婪最新值；`[ALERT] 通道初始化: 启用=True 飞书=True 邮件=True`
 - `[ALERT] 私有接口探测正常: fetch_balance 成功`
 - 进程启动后：`curl -u admin:<配置中的api_server.password> http://127.0.0.1:8087/api/v1/ping` 返回 `{"status":"pong"}`；

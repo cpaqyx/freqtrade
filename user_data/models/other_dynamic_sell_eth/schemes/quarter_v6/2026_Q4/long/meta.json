@@ -3,6 +3,14 @@
   "fold": "2026-Q4",
   "side": "long",
   "symbol": "ETHUSDT",
+  "version": "ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
+  "git_commit": "8442c07f",
+  "generated_at": "2026-12-28T23:46:05",
+  "data_last_date": "2026-12-09",
+  "buffer_days": 10,
+  "buffer_end": "2026-10-10 00:00:00",
+  "valid_rule": "buffer10: 验证集保留全部验证行，平仓日 > buffer_end 的按 buffer_end 收盘价强制平仓",
+  "threshold_rule": "固定分数最高的 50%（验证集全部信号 score 的 0.5 分位；purged 口径）",
   "alpha": 0.5,
   "best_iter": 1138,
   "threshold": -0.001616720824659496,
@@ -14,7 +22,7 @@
   "train_end": "2026-03-31 00:00:00",
   "valid_start": "2026-04-01 00:00:00",
   "valid_end": "2026-09-30 00:00:00",
-  "test_start": "2026-10-01 00:00:00",
+  "test_start": "2026-10-11 00:00:00",
   "test_end": "2026-12-31 00:00:00",
   "model_file": "model.txt",
   "feature_list_file": "feature_list.json",
@@ -22,7 +30,20 @@
   "sha256": {
     "model.txt": "bab5baa74ea152cd5ab5cf7861b865c8ae90e421fa87244e556ea527cf75da84"
   },
-  "source_version": "ethusdt_quarter_v6_fold2026q4_20261209_202612181511_9ec649c7",
-  "source_git_commit": "9ec649c7",
-  "source_dir": "E:\\git\\qlib\\.qlib\\other\\eth\\freqtrade_export\\ethusdt_quarter_v6_fold2026q4_20261209_202612181511_9ec649c7"
+  "files_sha256": {
+    "model.txt": "bab5baa74ea152cd5ab5cf7861b865c8ae90e421fa87244e556ea527cf75da84",
+    "feature_list.json": "06599ae2b54c1527b36b94aef8ca05cb3245bbfaacc5e806edbcb53951d90f6e",
+    "scaler.json": "5640a9cbd7f3ea60e68284735c4bdb7cf251be38c64b663bed388683dabf3363"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "191776d8546216e0fa38e15aca386bb5af7fe1720a9cf058b4d4debf82b5c964",
+    "feature_list_short.json": "9f29f4e17a8a436e6d4a69a91789b99a00dd95075e47226a3bd9aa661ce21753",
+    "model_long.txt": "502930f18422ca54338b1be5bb9df03a8737a7504ec1b615e098451eb70e86de",
+    "model_short.txt": "79941eb3e88d3cb83a3cff8bbaa2a1a5d2d301201547605348654d25bbcf1bcc",
+    "scaler_long.json": "274ee4eb22066a152fa58ad6e12f59e07e07145ba06441eb12a52c907684628a",
+    "scaler_short.json": "803da9fe82556f96f8fe5ca857f1f0fefc7b252b6690f350a79763b264c219ef"
+  },
+  "source_version": "ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
+  "source_git_commit": "8442c07f",
+  "source_export_dir": ".qlib/other/eth/freqtrade_export/ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f"
 }

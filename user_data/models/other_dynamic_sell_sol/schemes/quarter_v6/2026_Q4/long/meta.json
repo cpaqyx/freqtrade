@@ -3,6 +3,14 @@
   "fold": "2026-Q4",
   "side": "long",
   "symbol": "SOLUSDT",
+  "version": "solusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
+  "git_commit": "8442c07f",
+  "generated_at": "2026-12-28T23:46:01",
+  "data_last_date": "2026-12-09",
+  "buffer_days": 10,
+  "buffer_end": "2026-10-10 00:00:00",
+  "valid_rule": "buffer10: 验证集保留全部验证行，平仓日 > buffer_end 的按 buffer_end 收盘价强制平仓",
+  "threshold_rule": "固定分数最高的 50%（验证集全部信号 score 的 0.5 分位；purged 口径）",
   "alpha": 0.5,
   "best_iter": 335,
   "threshold": 0.0017705413041044238,
@@ -14,7 +22,7 @@
   "train_end": "2026-03-31 00:00:00",
   "valid_start": "2026-04-01 00:00:00",
   "valid_end": "2026-09-30 00:00:00",
-  "test_start": "2026-10-01 00:00:00",
+  "test_start": "2026-10-11 00:00:00",
   "test_end": "2026-12-31 00:00:00",
   "model_file": "model.txt",
   "feature_list_file": "feature_list.json",
@@ -22,7 +30,20 @@
   "sha256": {
     "model.txt": "539fb49b92ea2e16def8df8122af55053d8968d61c3dfea69f2522b0dd0fda78"
   },
-  "source_version": "solusdt_quarter_v6_fold2026q4_20261209_202612181512_9ec649c7",
-  "source_git_commit": "9ec649c7",
-  "source_dir": "E:\\git\\qlib\\.qlib\\other\\sol\\freqtrade_export\\solusdt_quarter_v6_fold2026q4_20261209_202612181512_9ec649c7"
+  "files_sha256": {
+    "model.txt": "539fb49b92ea2e16def8df8122af55053d8968d61c3dfea69f2522b0dd0fda78",
+    "feature_list.json": "6c6bd91dce3c314e99e1fd22b1ee04410885e95d22e97f93494876844b41f405",
+    "scaler.json": "505c5319756201a97648856bd5500f9405404f63778927f304ead92260f49992"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "bc593599b5b6e56c1452b3bb1bd4a075813b3d4c7b530c619aac12b4615ccdd3",
+    "feature_list_short.json": "77a7a74a404e6adcf6a023376393b7228bdc3df6aae7ea2dedf1f79f2095c41d",
+    "model_long.txt": "53411abef67d70314f3b01519c9737334cdaf17eae5fde05c83baecde951bfdc",
+    "model_short.txt": "6775f097bc4d882e39347f9ae0fab4bfae1dc913f1dec8ff679897071f5e0006",
+    "scaler_long.json": "e5965f2bb91bf40c93a14490a827113df8b8ec5884a5a74bd73378156d7b1cef",
+    "scaler_short.json": "3f3f105e122db92cbb3f8d8d28ce952570ae6a7dcfaa0ca5977f19a8947be36c"
+  },
+  "source_version": "solusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
+  "source_git_commit": "8442c07f",
+  "source_export_dir": ".qlib/other/sol/freqtrade_export/solusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f"
 }

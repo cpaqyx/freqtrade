@@ -261,3 +261,22 @@ systemctl list-timers freqtrade-log-rotate.timer
 - 只处理上述 4 类当天文件；`logs/dynamic_sell/`、`.his.log`、`.lock`、`webserver_*` 等不处理；
 - 使用 copytruncate 而非 rename：systemd 的 `append:` 句柄不会跟随重命名，只有清空原文件进程才会继续写新内容；
 - 空文件跳过；timer 每天北京时间 00:00:05 执行。
+
+
+---
+
+## qlib buffer10 推荐模型导入（scripts/import_qlib_buf10_models.py）
+
+2026-12-28 qlib 按 buffer10 口径导出的 4 币推荐模型（BTC annual、ETH quarter_v6、BNB annual、SOL quarter_v6）迁移到 freqtrade：
+
+```bash
+# 本地（需要 qlib 仓库 + freqtrade .venv）
+.venv/Scripts/python.exe scripts/import_qlib_buf10_models.py --qlib-root E:/git/qlib --dry-run
+.venv/Scripts/python.exe scripts/import_qlib_buf10_models.py --qlib-root E:/git/qlib
+
+# 仅校验模型库（可在服务器执行）
+.venv/bin/python scripts/import_qlib_buf10_models.py --verify-only
+```
+
+脚本会校验 qlib `meta.json` 的 `files_sha256`，转换为 `schemes/<scheme>/<fold>/<side>/{model.txt,feature_list.json,scaler.json,meta.json}`，
+更新对应 `schemes` 折与 `registry.live`（含 `buffer_days=10`、`buffer_end`、`test_start` 后移、版本号），并删除已废弃的 BNB `month` registry 项。

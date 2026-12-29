@@ -2,11 +2,18 @@
   "scheme": "annual",
   "fold": "2026",
   "side": "short",
+  "symbol": "BTCUSDT",
+  "version": "fold2026_buf10_20261209_202612282345_8442c07f",
+  "git_commit": "8442c07f",
+  "generated_at": "2026-12-28T23:45:25",
+  "data_last_date": "2026-12-09",
+  "buffer_days": 10,
+  "buffer_end": "2026-01-10 00:00:00",
+  "valid_rule": "buffer10: 验证集保留全部验证行，平仓日 > buffer_end 的按 buffer_end 收盘价强制平仓",
+  "threshold_rule": "固定分数最高的 50%（验证集全部信号 score 的 0.5 分位；purged 口径）",
   "alpha": 0.25,
   "best_iter": 60,
-  "ref_best_iter": 60,
   "threshold": -0.004010379712003791,
-  "ref_threshold": -0.0040103797120037,
   "n_features": 35,
   "n_train": 2685,
   "n_valid": 365,
@@ -15,12 +22,28 @@
   "train_end": "2024-12-31 00:00:00",
   "valid_start": "2025-01-01 00:00:00",
   "valid_end": "2025-12-31 00:00:00",
-  "test_start": "2026-01-01 00:00:00",
+  "test_start": "2026-01-11 00:00:00",
   "test_end": "2026-12-31 00:00:00",
   "model_file": "model.txt",
   "feature_list_file": "feature_list.json",
   "scaler_file": "scaler.json",
   "sha256": {
     "model.txt": "19d91d69e10974125a4f6f20238481635c2900261cd45eb990aa2b162824b08c"
-  }
+  },
+  "files_sha256": {
+    "model.txt": "19d91d69e10974125a4f6f20238481635c2900261cd45eb990aa2b162824b08c",
+    "feature_list.json": "fe9794040414afec7f683e54f0637ce7b528c300a00ced00c0e3e7936be121b7",
+    "scaler.json": "4a6b3bfc5fdd1b912ab24e5f173be1a710c14eea7db490e26794e12a25654b7b"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "9b6ac983f121eacefc3c9cce3f6f56b14f818c760d2dae19ba7b637cab7b26de",
+    "feature_list_short.json": "949a780fd8327596bf05ff42f76488fc9426e58341ad75d3486b710efbcf85a9",
+    "model_long.txt": "92cb52b27c8c9404f0bbb24ecdc72fc369c6d8ed2d7a0ace088348e73f347b50",
+    "model_short.txt": "d35beffefd357b3fe6744d042c9ce143bf7e96cb4e28d589d7ffdbe9549f7dac",
+    "scaler_long.json": "4c0e4d504ac3dfffdbc1a926d80ef190d4d435e5b543b307e8dc5edea642be26",
+    "scaler_short.json": "9bdc96589f8a98f787f190d323a2aac96a90558f1f845b0c96c71b0923976792"
+  },
+  "source_version": "fold2026_buf10_20261209_202612282345_8442c07f",
+  "source_git_commit": "8442c07f",
+  "source_export_dir": ".qlib/freqtrade_export/fold2026_buf10_20261209_202612282345_8442c07f"
 }

@@ -1,15 +1,18 @@
 {
-  "generated_at": "2026-12-19T21:57:18",
+  "generated_at": "2026-12-29T11:23:37",
   "coin": "eth",
   "symbol": "ETHUSDT",
   "live": {
     "scheme": "quarter_v6",
     "fold": "2026-Q4",
+    "version": "ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
     "train_start": "2017-08-17 00:00:00",
     "train_end": "2026-03-31 00:00:00",
     "valid_start": "2026-04-01 00:00:00",
     "valid_end": "2026-09-30 00:00:00",
-    "test_start": "2026-10-01 00:00:00",
+    "buffer_end": "2026-10-10 00:00:00",
+    "buffer_days": 10,
+    "test_start": "2026-10-11 00:00:00",
     "test_end": "2026-12-31 00:00:00",
     "sides": {
       "long": {
@@ -18,7 +21,7 @@
         "best_iter": 1138,
         "threshold": -0.001616720824659496,
         "n_features": 38,
-        "test_start": "2026-10-01 00:00:00",
+        "test_start": "2026-10-11 00:00:00",
         "test_end": "2026-12-31 00:00:00"
       },
       "short": {
@@ -27,7 +30,7 @@
         "best_iter": 994,
         "threshold": -0.0005922508836080551,
         "n_features": 36,
-        "test_start": "2026-10-01 00:00:00",
+        "test_start": "2026-10-11 00:00:00",
         "test_end": "2026-12-31 00:00:00"
       }
     }
@@ -82,11 +85,14 @@
       "folds": [
         {
           "fold": "2026-Q4",
+          "version": "ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
           "train_start": "2017-08-17 00:00:00",
           "train_end": "2026-03-31 00:00:00",
           "valid_start": "2026-04-01 00:00:00",
           "valid_end": "2026-09-30 00:00:00",
-          "test_start": "2026-10-01 00:00:00",
+          "buffer_end": "2026-10-10 00:00:00",
+          "buffer_days": 10,
+          "test_start": "2026-10-11 00:00:00",
           "test_end": "2026-12-31 00:00:00",
           "sides": {
             "long": {
@@ -95,7 +101,7 @@
               "best_iter": 1138,
               "threshold": -0.001616720824659496,
               "n_features": 38,
-              "test_start": "2026-10-01 00:00:00",
+              "test_start": "2026-10-11 00:00:00",
               "test_end": "2026-12-31 00:00:00"
             },
             "short": {
@@ -104,12 +110,14 @@
               "best_iter": 994,
               "threshold": -0.0005922508836080551,
               "n_features": 36,
-              "test_start": "2026-10-01 00:00:00",
+              "test_start": "2026-10-11 00:00:00",
               "test_end": "2026-12-31 00:00:00"
             }
           }
         }
       ]
     }
-  }
+  },
+  "model_version": "ethusdt_quarter_v6_fold2026q4_buf10_20261209_202612282345_8442c07f",
+  "buffer_days": 10
 }
