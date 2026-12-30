@@ -280,3 +280,30 @@ systemctl list-timers freqtrade-log-rotate.timer
 
 脚本会校验 qlib `meta.json` 的 `files_sha256`，转换为 `schemes/<scheme>/<fold>/<side>/{model.txt,feature_list.json,scaler.json,meta.json}`，
 更新对应 `schemes` 折与 `registry.live`（含 `buffer_days=10`、`buffer_end`、`test_start` 后移、版本号），并删除已废弃的 BNB `month` registry 项。
+
+---
+
+## 统一修改实盘杠杆（scripts/set_live_leverage.sh）
+
+一个参数统一修改全部 10 个 live 配置中的杠杆倍数（Binance BTC 的 `btc_leverage`，其余 9 个的 `ds_leverage`）：
+
+```bash
+cd /opt/git/freqtrade
+
+# 预览（不写文件）
+bash scripts/set_live_leverage.sh 4 --dry-run
+
+# 改为 4x（整数会格式化为 4.0；也支持 3.5 等小数，范围 1~125）
+bash scripts/set_live_leverage.sh 4
+
+# 改完重启 10 个策略后生效
+bash scripts/dynamic_sell_stop_all.sh
+bash scripts/dynamic_sell_start_all.sh
+```
+
+说明：
+
+- 按仓库中实际存在的 live 配置自动发现（10 个：Binance 4 + HTX 3 + Bitget 3），只改杠杆字段，不改 `dry_run` 配置与其他内容；
+- 幂等：已是目标值的文件跳过；
+- 不自动重启：需重启策略服务后生效；已开仓位保持原杠杆，平仓后新开仓按新杠杆执行；
+- `--root DIR` 可指定仓库根目录（测试用）。
