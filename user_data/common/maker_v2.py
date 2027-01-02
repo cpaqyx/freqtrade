@@ -262,11 +262,14 @@ def replay_stop_state(close, entries, upto_idx: int, short: bool, cfg: V2Config,
 
 
 def target_stop_for_trade(data: dict, trade, cfg: V2Config,
-                          upto_idx: int | None = None) -> dict | None:
+                          upto_idx: int | None = None,
+                          session_offset_hours: float = 0.0) -> dict | None:
     """按 trade（入场日/方向/开仓价）与已加载日线计算当前应设的止损状态。
 
     data 需包含: dates_np(datetime64[ns] 已收盘日线日期), close, ma_stop, atr_pct(可选)。
     upto_idx: 用于棘轮重放的最后一根已收盘 K 线下标；默认取数据末行。
+    session_offset_hours: 交易所会话日相对 UTC 的偏移（Binance/Bitget=0，HTX=8），
+    用于把 trade.open_date_utc 映射到对应会话日（HTX 会话日 D 从 UTC 16:00(D-1) 开始）。
     """
     dates_np = data.get("dates_np")
     close = data.get("close")
@@ -275,6 +278,8 @@ def target_stop_for_trade(data: dict, trade, cfg: V2Config,
     open_ts = pd.Timestamp(trade.open_date_utc)
     if open_ts.tzinfo is not None:
         open_ts = open_ts.tz_convert("UTC").tz_localize(None)
+    if session_offset_hours:
+        open_ts = open_ts + pd.Timedelta(hours=float(session_offset_hours))
     open_day = np.datetime64(open_ts.normalize().to_datetime64(), "ns")
     t_idx = int(np.searchsorted(dates_np, open_day, side="left")) - 1
     if t_idx < 0:

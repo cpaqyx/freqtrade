@@ -48,6 +48,8 @@ if str(ROOT) not in sys.path:
 
 from user_data.common.keylog import KeyLogger, bj_time_str  # noqa: E402
 from user_data.common.sleeve import RollingSleeve  # noqa: E402
+from user_data.common import maker_v2  # noqa: E402
+from user_data.common.maker_v2_strategy import MakerV2Mixin  # noqa: E402
 from user_data.htx_dynamic_sell.alerting import AlertManager, AlertWatcher  # noqa: E402
 from user_data.htx_dynamic_sell.entry_gate import evaluate_entry_gate  # noqa: E402
 from user_data.htx_dynamic_sell.exits import (  # noqa: E402
@@ -99,12 +101,18 @@ def _session_days_from_dates(series: pd.Series) -> pd.Series:
     return (dates_utc.dt.tz_convert(None) + _SESSION_OFFSET_TD).dt.normalize()
 
 
-class HtxDynamicSell(IStrategy):
+class HtxDynamicSell(MakerV2Mixin, IStrategy):
     INTERFACE_VERSION = 3
 
     timeframe = "1d"
     can_short = True
     startup_candle_count = 400
+    # Maker v2（合约版方案 B）：HTX 无 mark 触发价映射，止损按最新价触发
+    v2_stoploss_price_type = None
+    # HTX 永续日界为北京时间 00:00（UTC+8）
+    v2_session_offset_hours = 8.0
+    # 信号仍用 HTX 本交易所日线/资金费（按交易所自身时间划分）
+    v2_signal_from_csv = False
 
     # ---- 关闭 freqtrade 自带的自动平仓/加仓机制（全部由 qlib 规则接管）----
     use_exit_signal = True          # 必须为 True 才会调用 custom_exit
@@ -268,6 +276,43 @@ class HtxDynamicSell(IStrategy):
                 self._sleeve.ensure()
             except Exception as exc:
                 logger.warning("[SLEEVE] 初始化失败: %s", exc)
+        # ---- Maker v2（合约版方案 B）执行口径 ----
+        self._v2_init(config)
+
+    # ------------------------------------------------------------------ Maker v2 入口 / 会话日钩子
+    def _v2_entry(self) -> dict:
+        return self._live_entry()
+
+    def _v2_signal_symbol(self) -> str:
+        return self._symbol
+
+    def _v2_day_of(self, ts):
+        t = pd.Timestamp(ts)
+        if t.tzinfo is None:
+            t = t.tz_localize("UTC")
+        return _session_clock(t.to_pydatetime()).date()
+
+    def _v2_day_start_utc(self, day) -> pd.Timestamp:
+        return (pd.Timestamp(day) - SESSION_OFFSET).tz_localize("UTC")
+
+    def _v2_minutes_since_day_start(self, ts) -> float:
+        t = pd.Timestamp(ts)
+        if t.tzinfo is None:
+            t = t.tz_localize("UTC")
+        sc = _session_clock(t.to_pydatetime())
+        return sc.hour * 60 + sc.minute + sc.second / 60.0
+
+    def _v2_tz_name(self) -> str:
+        return "北京时间"
+
+    def _v2_tz_label(self) -> str:
+        return "北京日收盘"
+
+    def _v2_exchange_label(self) -> str:
+        return "HTX"
+
+    def _v2_load_today_open(self, pair: str, day) -> float | None:
+        return self._today_open(pair, day)
 
     # ------------------------------------------------------------------ 实盘数据自动刷新
     def _ensure_live_updater(self) -> None:
@@ -560,13 +605,14 @@ class HtxDynamicSell(IStrategy):
         return self._model_valid
 
     def _check_aux_fresh(self, now_utc: datetime) -> tuple[bool, list[str]]:
-        sig = (self._file_sig(self._funding_csv), self._file_sig(self._fear_greed_csv))
+        funding_path = self._v2_funding_path()
+        sig = (self._file_sig(funding_path), self._file_sig(self._fear_greed_csv))
         now_ts = time.time()
         if sig == self._aux_check_sig and now_ts - self._aux_check_ts < 300:
             return self._aux_fresh_ok, self._aux_fresh_msgs
         try:
             ok, msgs = check_aux_freshness(
-                self._funding_csv, self._fear_greed_csv, now_utc,
+                funding_path, self._fear_greed_csv, now_utc,
                 max_funding_age_hours=self._max_funding_age_hours,
                 max_fg_age_days=self._max_fg_age_days,
             )
@@ -676,12 +722,16 @@ class HtxDynamicSell(IStrategy):
         if live:
             # 先校验模型；失败时告警/禁止新入场，但不抛出异常（避免中断持仓止损）
             self._validate_live_model(now_utc)
+            self._v2_sync_market_data()
+        df = self._v2_prepare_df(pair, df, live)
+        funding_path = self._v2_funding_path()
         cache_key = (
             pair, len(df), str(df["date"].iloc[0]), str(df["date"].iloc[-1]),
             self._model_mode, self._scheme, bool(self._model_valid),
             self._ohlcv_sig(df), self._model_sig(),
-            str(self._funding_csv), self._file_sig(self._funding_csv),
+            str(funding_path), self._file_sig(funding_path),
             str(self._fear_greed_csv), self._file_sig(self._fear_greed_csv),
+            bool(self._v2 is not None),
         )
         cached = _FEATURE_CACHE.get(cache_key)
         cache_hit = cached is not None
@@ -689,7 +739,7 @@ class HtxDynamicSell(IStrategy):
             dates_session = _session_days_from_dates(df["date"])
             ohlcv = df[["open", "high", "low", "close", "volume"]].copy()
             ohlcv.index = pd.DatetimeIndex(dates_session)
-            features = compute_all_features(ohlcv, self._funding_csv, self._fear_greed_csv)
+            features = compute_all_features(ohlcv, funding_path, self._fear_greed_csv)
             features.index = df.index
             if live and not self._model_valid:
                 scores = pd.DataFrame(index=df.index)
@@ -720,20 +770,33 @@ class HtxDynamicSell(IStrategy):
         df["threshold_short"] = scores["threshold_short"].to_numpy()
 
         close = df["close"].astype(float)
-        la, lb = int(self.trend_lookback_a.value), int(self.trend_lookback_b.value)
+        if self._v2 is not None:
+            la, lb = 20, 30
+            use_trend = True
+            off = 0.0
+        else:
+            la, lb = int(self.trend_lookback_a.value), int(self.trend_lookback_b.value)
+            use_trend = bool(self.use_trend_filter.value)
+            off = float(self.threshold_offset.value)
         ret_a = close / close.shift(la) - 1.0
         ret_b = close / close.shift(lb) - 1.0
         trend = (ret_a + ret_b) / 2.0
         df["trend"] = trend
 
-        off = float(self.threshold_offset.value)
         thr_long = df["threshold_long"] + off
         thr_short = df["threshold_short"] + off
         long_ok = (df["score_long"] >= thr_long) & df["score_long"].notna()
         short_ok = (df["score_short"] >= thr_short) & df["score_short"].notna()
-        if bool(self.use_trend_filter.value):
+        if use_trend:
             long_ok &= trend > 0
             short_ok &= trend < 0
+        if self._v2 is not None:
+            # gate_skip（ETH/BNB）：按 BTC 日线 T 日 trend 过滤（会话日标签按日期对齐）
+            dates_g = _session_days_from_dates(df["date"])
+            df, long_ok, short_ok = self._v2_apply_gate(df, long_ok, short_ok, dates_g)
+            if not self._v2_signal_ok:
+                long_ok = long_ok & False
+                short_ok = short_ok & False
         # 同一根 K 线多空都满足时按 strength = score - threshold 决胜（qlib tie=strength）
         both = long_ok & short_ok
         if both.any():
@@ -792,6 +855,7 @@ class HtxDynamicSell(IStrategy):
             "date_to_idx": {pd.Timestamp(t): i for i, t in enumerate(cached["dates_naive"])},
             "dates": [pd.Timestamp(t) for t in cached["dates_naive"]],
         }
+        self._bt_data[pair].update(self._v2_bt_extra(df, cached["dates_naive"]))
         return df
 
     def populate_entry_trend(self, dataframe: pd.DataFrame, metadata: dict) -> pd.DataFrame:
@@ -1066,10 +1130,25 @@ class HtxDynamicSell(IStrategy):
                     f"开仓时间={bj_now_str(tr.open_date_utc, '%Y-%m-%d %H:%M 北京')}"
                 )
             try:
-                ma_val = float(df["close"].rolling(int(self.ma_period.value)).mean().iloc[t])
+                ma_p = self._v2.ma_period if self._v2 is not None else int(self.ma_period.value)
+                ma_val = float(df["close"].rolling(int(ma_p)).mean().iloc[t])
             except Exception:
                 ma_val = None
-            off_ctx = float(self.threshold_offset.value)
+            btc_tr_val = None
+            if "btc_trend" in df.columns:
+                try:
+                    v_bt = row["btc_trend"]
+                    btc_tr_val = float(v_bt) if pd.notna(v_bt) else None
+                except Exception:
+                    btc_tr_val = None
+            atr_t_val = None
+            try:
+                atr_arr = (self._bt_data.get(pair) or {}).get("atr_pct")
+                if atr_arr is not None and len(atr_arr) > t:
+                    atr_t_val = float(atr_arr[t])
+            except Exception:
+                atr_t_val = None
+            off_ctx = 0.0 if self._v2 is not None else float(self.threshold_offset.value)
             self._signal_ctx = {
                 "pair": pair,
                 "signal_day": sig_day,
@@ -1082,8 +1161,10 @@ class HtxDynamicSell(IStrategy):
                 "trend": float(row["trend"]),
                 "enter_long": int(row["enter_long"]) == 1,
                 "enter_short": int(row["enter_short"]) == 1,
-                "use_trend": bool(self.use_trend_filter.value),
+                "use_trend": True if self._v2 is not None else bool(self.use_trend_filter.value),
                 "ma6": ma_val,
+                "atr_pct": atr_t_val,
+                "btc_trend": btc_tr_val,
                 "model": self._model_label(),
             }
             key = f"{pair}|{sig_day}|{eff_day}|{pos_txt}"
@@ -1091,7 +1172,7 @@ class HtxDynamicSell(IStrategy):
                 return
             self._last_signal_key = key
 
-            off = float(self.threshold_offset.value)
+            off = 0.0 if self._v2 is not None else float(self.threshold_offset.value)
             s_l = float(row["score_long"])
             t_l = float(row["threshold_long"]) + off
             s_s = float(row["score_short"])
@@ -1099,7 +1180,7 @@ class HtxDynamicSell(IStrategy):
             tr_val = float(row["trend"])
             ent_l = int(row["enter_long"]) == 1
             ent_s = int(row["enter_short"]) == 1
-            use_tr = bool(self.use_trend_filter.value)
+            use_tr = True if self._v2 is not None else bool(self.use_trend_filter.value)
             l_trend_ok = (tr_val > 0) if use_tr else True
             s_trend_ok = (tr_val < 0) if use_tr else True
 
@@ -1125,6 +1206,14 @@ class HtxDynamicSell(IStrategy):
             )
             logger.info("[SIGNAL] %s", side_line("多头", s_l, t_l, l_trend_ok, ent_l))
             logger.info("[SIGNAL] %s", side_line("空头", s_s, t_s, s_trend_ok, ent_s))
+            if self._v2 is not None and self._v2.gate_skip:
+                bt_txt = "缺失" if btc_tr_val is None else f"{btc_tr_val:+.6f}"
+                logger.info(
+                    "[SIGNAL] BTC 趋势门禁(gate_skip): btc_trend=%s（多头需 >0 / 空头需 <0；冲突或缺失跳过）",
+                    bt_txt,
+                )
+            if self._v2 is not None and not self._v2_signal_ok:
+                logger.info("[SIGNAL] 信号数据未就绪: %s（本次禁止新入场）", self._v2_signal_msg)
             if open_trades:
                 if ent_l or ent_s:
                     logger.info(
@@ -1136,14 +1225,22 @@ class HtxDynamicSell(IStrategy):
                         "[SIGNAL] 结论: 未达到入场条件；当前持仓继续按动态止损规则管理，本次跳过"
                     )
             elif ent_l or ent_s:
-                logger.info(
-                    "[SIGNAL] 结论: 达到入场条件 → %s；将尝试建仓（入场闸门: 开盘+%.1f小时 或 "
-                    "有利方向偏离 >= %.1f%% 则放弃当日首次建仓；今日已平仓后再入场不受 2h/2%% 限制，"
-                    "但冷却 %.0f 分钟且当日最多再入场 %d 次）",
-                    "多头(做多)" if ent_l else "空头(做空)",
-                    self._gate_max_hours, self._gate_max_deviation * 100,
-                    self._reentry_cooldown_min, self._reentry_max_per_day,
-                )
+                if self._v2 is not None:
+                    logger.info(
+                        "[SIGNAL] 结论: 达到入场条件 → %s；Maker v2 将于 T+1 00:00 %s 挂 post-only "
+                        "限价单（d=%g%%，开盘价×(1%s%g%%)，当日有效至 24:00 %s，未成交撤单不补）",
+                        "多头(做多)" if ent_l else "空头(做空)", self._v2_tz_name(),
+                        self._v2.d_pct, "-" if ent_l else "+", self._v2.d_pct, self._v2_tz_name(),
+                    )
+                else:
+                    logger.info(
+                        "[SIGNAL] 结论: 达到入场条件 → %s；将尝试建仓（入场闸门: 开盘+%.1f小时 或 "
+                        "有利方向偏离 >= %.1f%% 则放弃当日首次建仓；今日已平仓后再入场不受 2h/2%% 限制，"
+                        "但冷却 %.0f 分钟且当日最多再入场 %d 次）",
+                        "多头(做多)" if ent_l else "空头(做空)",
+                        self._gate_max_hours, self._gate_max_deviation * 100,
+                        self._reentry_cooldown_min, self._reentry_max_per_day,
+                    )
             else:
                 logger.info("[SIGNAL] 结论: 未达到入场条件，本次跳过（不下单）")
         except Exception:
@@ -1153,6 +1250,10 @@ class HtxDynamicSell(IStrategy):
         if self._is_backtest():
             return
         self._reconcile_closed_trades(current_time)
+        try:
+            self._v2_sync_open_trades()
+        except Exception:
+            logger.exception("[STOP] 同步挂单/止损日志失败")
         now_ts = time.time()
         if self._last_account_log_ts == 0 or now_ts - self._last_account_log_ts >= self._account_interval:
             self._last_account_log_ts = now_ts
@@ -1221,6 +1322,7 @@ class HtxDynamicSell(IStrategy):
 
     def order_filled(self, pair: str, trade, order, current_time: datetime, **kwargs) -> None:
         if self._is_backtest():
+            self._v2_apply_backtest_fee(trade)
             return
         try:
             if order.ft_order_side == trade.entry_side:
@@ -1231,6 +1333,10 @@ class HtxDynamicSell(IStrategy):
             self._log_trade_filled(pair, trade, order, current_time)
         except Exception:
             logger.exception("[TRADE] 记录成交日志失败")
+        try:
+            self._v2_log_fill(pair, trade, order, current_time)
+        except Exception:
+            logger.exception("[ENTRY]/[STOP] 成交补充日志失败")
         try:
             if (self._sleeve_enabled and order.ft_order_side != trade.entry_side
                     and not trade.is_open):
@@ -1339,6 +1445,8 @@ class HtxDynamicSell(IStrategy):
             pass
 
     def _initial_stop_for_entry(self, trade, ctx: dict, price: float) -> tuple[float, str]:
+        if getattr(self, "_v2", None) is not None:
+            return MakerV2Mixin._initial_stop_for_entry(self, trade, ctx, price)
         params = self._stop_params()
         short = bool(trade.is_short)
         buf = float(params["ma_buffer"])
@@ -1367,6 +1475,8 @@ class HtxDynamicSell(IStrategy):
 
     def _entry_basis_lines(self, trade, pend: dict, ctx: dict, price: float,
                            stake: float, lev: float) -> list[str]:
+        if getattr(self, "_v2", None) is not None:
+            return MakerV2Mixin._entry_basis_lines(self, trade, pend, ctx, price, stake, lev)
         lines: list[str] = []
         model = ctx.get("model") or self._model_label()
         signal_day = ctx.get("signal_day") or "-"
@@ -1675,6 +1785,12 @@ class HtxDynamicSell(IStrategy):
                 self._log_not_entered(
                     "model_invalid", pair, side, rate, f"模型加载/完整性校验失败: {self._model_msg}"
                 )
+                return False
+        if self._v2 is not None:
+            try:
+                return self._v2_confirm_trade_entry(pair, rate, current_time, side, amount)
+            except Exception as exc:
+                logger.warning("[ENTRY] Maker v2 入场确认异常，拒绝本次入场: %s", exc)
                 return False
         if not self._entry_gate:
             self._last_gate_info = {

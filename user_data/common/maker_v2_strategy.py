@@ -6,7 +6,7 @@
 - 出场：交易所 stop_market 动态止损（stoploss_on_exchange），custom_stoploss 按
   maker_v2.target_stop_for_trade 计算绝对止损价并换算为负值相对距离；
 - 规则层：gate_skip（ETH/BNB 按 BTC 日线 T 日 trend 过滤）；SOL threshold_q 已写入 meta 阈值；
-- 信号数据源：HTX/Bitget 改用 Binance USDT-M 永续 1d CSV + Binance 资金费 CSV（与 qlib 训练口径一致）；
+- 信号数据源：HTX/Bitget 用各自交易所日线/资金费 CSV（按交易所自身时间划分，v2_signal_from_csv=False）；
 - 日志：maker 挂单/成交、交易所止损单号与触发价（[ENTRY]/[STOP]）；
 - 关键日志：入场依据/止损调整使用 v2 口径（初始止损、棘轮规则、限价挂单、gate_skip）。
 
@@ -47,6 +47,13 @@ class MakerV2Mixin:
     v2_entry_tif: str = "PO"
     # 止损单类型（market -> stop_market；HTX 不支持 stop_market，交易所层自动退化为 stop-limit）
     v2_stoploss_order_type: str = "market"
+    # 会话日相对 UTC 偏移小时（Binance/Bitget=0；HTX 永续日界为北京时间 00:00 = UTC 16:00 → 8）
+    v2_session_offset_hours: float = 0.0
+    # 回测口径（与 qlib 对齐）：maker/taker 分开计费；严格穿越成交 + 出场 0.01% 滑点
+    v2_fee_maker: float | None = None
+    v2_fee_taker: float | None = None
+    v2_backtest_parity: bool = False
+    v2_exit_slippage: float = 0.0001
 
     # ------------------------------------------------------------ 初始化
     def _v2_entry(self) -> dict:  # pragma: no cover - 子类实现
@@ -71,6 +78,8 @@ class MakerV2Mixin:
         self._v2_order_sig: dict[tuple, tuple] = {}
         self._v2_stop_log_last: dict[int, float] = {}
         self._v2_funding_csv_override: Path | None = None
+        self._v2_monitor = None
+        self._v2_monitor_pause: str = ""
         self._v2_entry_window_min = float(
             config.get(
                 "btc_v2_entry_window_min",
@@ -117,6 +126,73 @@ class MakerV2Mixin:
         if ov is not None and getattr(self, "_v2", None) is not None:
             return Path(ov)
         return Path(self._funding_csv)
+
+    def _v2_monitor_obj(self):
+        """懒加载 dry-run/实盘监控器（阈值见 2026-12-31_Maker执行_实盘配置与监控.md §5）。"""
+        if self._v2_monitor is None:
+            try:
+                from user_data.common.v2_monitor import V2Monitor
+                data_dir = Path(self._funding_csv).parent
+                self._v2_monitor = V2Monitor(data_dir, dry_run=bool(self.config.get("dry_run", True)))
+            except Exception:
+                logger.debug("[V2MON] 监控器初始化失败", exc_info=True)
+                return None
+        return self._v2_monitor
+
+    # ------------------------------------------------------------ 会话日/时区钩子（HTX/Bitget 覆盖）
+    def _v2_day_of(self, ts):
+        """时间戳 → 所属交易所会话日（date）。默认按 UTC 自然日。"""
+        t = pd.Timestamp(ts)
+        if t.tzinfo is None:
+            t = t.tz_localize("UTC")
+        else:
+            t = t.tz_convert("UTC")
+        return t.date()
+
+    def _v2_day_start_utc(self, day) -> pd.Timestamp:
+        """会话日 day 的起点（tz-aware UTC 时间戳）。默认 UTC 00:00。"""
+        return pd.Timestamp(day, tz="UTC")
+
+    def _v2_minutes_since_day_start(self, ts) -> float:
+        """时间戳距所属会话日 00:00 的分钟数。"""
+        t = pd.Timestamp(ts)
+        if t.tzinfo is None:
+            t = t.tz_localize("UTC")
+        else:
+            t = t.tz_convert("UTC")
+        return t.hour * 60 + t.minute + t.second / 60.0
+
+    def _v2_tz_name(self) -> str:
+        return "UTC"
+
+    def _v2_tz_label(self) -> str:
+        return "UTC收盘"
+
+    def _v2_exchange_label(self) -> str:
+        return "Binance"
+
+    def _v2_load_today_open(self, pair: str, day) -> float | None:
+        """获取会话日 day 的日线开盘价（默认 Binance 永续 1d；HTX/Bitget 用各自交易所日线）。"""
+        symbol = self._v2_pair_symbol(pair)
+        px, _ = maker_v2.today_open_binance(symbol, proxy=self._update_proxy)
+        return px
+
+    def _v2_apply_backtest_fee(self, trade) -> None:
+        """回测（与 qlib 对齐）：入场 maker 费率、出场 taker 费率分开计费。"""
+        if self._v2 is None or not self._is_backtest():
+            return
+        mo, tk = self.v2_fee_maker, self.v2_fee_taker
+        if mo is None or tk is None:
+            return
+        try:
+            if float(getattr(trade, "fee_open", 0.0) or 0.0) == float(mo) and \
+                    float(getattr(trade, "fee_close", 0.0) or 0.0) == float(tk):
+                return
+            trade.fee_open = float(mo)
+            trade.fee_close = float(tk)
+            trade.recalc_trade_from_orders()
+        except Exception:
+            logger.debug("[ENTRY] 回测费率覆盖失败", exc_info=True)
 
     # ------------------------------------------------------------ 数据同步（live）
     def _v2_sync_market_data(self) -> None:
@@ -275,17 +351,22 @@ class MakerV2Mixin:
         self._day_open_last_try = (key, now_ts)
         try:
             symbol = self._v2_pair_symbol(pair)
-            px, day = maker_v2.today_open_binance(symbol, proxy=self._update_proxy)
+            px = self._v2_load_today_open(pair, today)
             if px is not None:
                 self._day_open_cache = (key, px)
                 logger.info(
-                    "[ENTRY] 已获取 Binance %s 今日(%s UTC) 日线开盘价 %.6f",
-                    symbol, day, px,
+                    "[ENTRY] 已获取 %s %s 今日(%s %s) 日线开盘价 %.6f",
+                    self._v2_exchange_label(), symbol, today.isoformat(),
+                    self._v2_tz_name(), float(px),
                 )
-                return px
-            logger.warning("[ENTRY] Binance %s 今日日线开盘价尚未就绪（5 分钟后重试）", symbol)
+                return float(px)
+            logger.warning(
+                "[ENTRY] %s %s 今日(%s %s) 日线开盘价尚未就绪（5 分钟后重试）",
+                self._v2_exchange_label(), symbol, today.isoformat(), self._v2_tz_name(),
+            )
         except Exception as exc:
-            logger.warning("[ENTRY] 获取 Binance 今日开盘价失败（5 分钟后重试）: %s", exc)
+            logger.warning("[ENTRY] 获取 %s 今日开盘价失败（5 分钟后重试）: %s",
+                           self._v2_exchange_label(), exc)
         return None
 
     def _v2_pair_symbol(self, pair: str) -> str:
@@ -314,11 +395,13 @@ class MakerV2Mixin:
         ct = pd.Timestamp(current_time)
         if ct.tzinfo is None:
             ct = ct.tz_localize("UTC")
-        today = ct.tz_convert("UTC").date()
+        today = self._v2_day_of(ct)
         O = self._v2_today_open(pair, today)
         if O is None or not np.isfinite(O) or O <= 0:
             self._v2_open_ok = False
-            self._v2_open_msg = f"未获取到 Binance {self._v2_pair_symbol(pair)} 今日开盘价"
+            self._v2_open_msg = (
+                f"未获取到 {self._v2_exchange_label()} {self._v2_pair_symbol(pair)} 今日开盘价"
+            )
             self._warn_throttled(
                 "v2_open_missing", "[ENTRY] %s 未能获取 T+1 开盘价（本次不挂单，等待重试）",
                 pair, interval=300,
@@ -329,9 +412,9 @@ class MakerV2Mixin:
         self._v2_today_open_val = float(O)
         price = float(O) * (1.0 - d) if side == "long" else float(O) * (1.0 + d)
         logger.info(
-            "[ENTRY] %s Maker v2 限价 %s：T+1 开盘价=%.6f × (1%s%.4g%%) = %.6f（post-only，当日有效至 24:00 UTC）",
+            "[ENTRY] %s Maker v2 限价 %s：T+1 开盘价=%.6f × (1%s%.4g%%) = %.6f（post-only，当日有效至 24:00 %s）",
             pair, "做多" if side == "long" else "做空", float(O),
-            "-" if side == "long" else "+", d * 100.0, price,
+            "-" if side == "long" else "+", d * 100.0, price, self._v2_tz_name(),
         )
         return price
 
@@ -353,15 +436,18 @@ class MakerV2Mixin:
             od = pd.Timestamp(order.order_date_utc)
             if od.tzinfo is None:
                 od = od.tz_localize("UTC")
-            deadline = od.tz_convert("UTC").normalize() + pd.Timedelta(days=1)
+            deadline = self._v2_day_start_utc(self._v2_day_of(od)) + pd.Timedelta(days=1)
             ct = pd.Timestamp(current_time)
             if ct.tzinfo is None:
                 ct = ct.tz_localize("UTC")
             if ct >= deadline:
                 logger.info(
-                    "[ENTRY] %s 限价单已过当日有效截止(%s UTC)，触发撤单（未成交不补单）",
-                    pair, deadline.strftime("%Y-%m-%d %H:%M"),
+                    "[ENTRY] %s 限价单已过当日有效截止(%s %s)，触发撤单（未成交不补单）",
+                    pair, deadline.strftime("%Y-%m-%d %H:%M"), self._v2_tz_name(),
                 )
+                mon = self._v2_monitor_obj()
+                if mon is not None:
+                    mon.record_entry_unfilled(self, order)
                 return True
         except Exception as exc:
             logger.warning("[ENTRY] 判断限价单超时失败: %s", exc)
@@ -380,10 +466,10 @@ class MakerV2Mixin:
             return True
         try:
             from freqtrade.persistence import Trade
-            start = datetime.combine(today, dtime.min)
+            start = self._v2_day_start_utc(today).tz_localize(None).to_pydatetime()
             for tr in Trade.get_trades_proxy(is_open=False, close_date=start):
                 cd = getattr(tr, "close_date", None)
-                if cd is not None and pd.Timestamp(cd).date() == today:
+                if cd is not None and self._v2_day_of(cd) == today:
                     return True
         except Exception as exc:
             logger.debug("[ENTRY] 查询当日已平仓交易失败（仅用内存记录）: %s", exc)
@@ -398,7 +484,7 @@ class MakerV2Mixin:
                 ct = ct.tz_localize("UTC")
             else:
                 ct = ct.tz_convert("UTC")
-            today = ct.date()
+            today = self._v2_day_of(ct)
             today_str = today.isoformat()
             ctx = self._signal_ctx or {}
             if not self._v2_signal_ok:
@@ -411,11 +497,17 @@ class MakerV2Mixin:
                 )
             if not self._v2_open_ok:
                 return self._v2_reject_entry(pair, side, rate, f"入场开盘价缺失: {self._v2_open_msg}")
-            mins = ct.hour * 60 + ct.minute + ct.second / 60.0
+            mon = self._v2_monitor_obj()
+            if mon is not None:
+                mon.record_signal(self, ctx)
+            if getattr(self, "_v2_monitor_pause", ""):
+                return self._v2_reject_entry(
+                    pair, side, rate, f"监控暂停开新仓: {self._v2_monitor_pause}")
+            mins = self._v2_minutes_since_day_start(ct)
             if self._v2_entry_window_min > 0 and mins > self._v2_entry_window_min:
                 return self._v2_reject_entry(
                     pair, side, rate,
-                    f"超过 T+1 00:00 UTC 挂单窗口（当前 00:00 后 {mins:.1f} 分钟 > "
+                    f"超过 T+1 00:00 {self._v2_tz_name()} 挂单窗口（当前 00:00 后 {mins:.1f} 分钟 > "
                     f"{self._v2_entry_window_min:g} 分钟），不追单",
                 )
             if self._v2_exited_today(pair, today):
@@ -425,7 +517,7 @@ class MakerV2Mixin:
                 "action": "v2_limit",
                 "reason": (
                     f"Maker v2 T+1 限价挂单：多 O×(1-{self._v2.d_pct:g}%)/空 O×(1+{self._v2.d_pct:g}%)，"
-                    "当日有效至 24:00 UTC"
+                    f"当日有效至 24:00 {self._v2_tz_name()}"
                 ),
                 "today_open": self._v2_today_open_val,
             }
@@ -458,7 +550,10 @@ class MakerV2Mixin:
         if not data:
             return None
         try:
-            st = maker_v2.target_stop_for_trade(data, trade, self._v2, upto_idx=upto_idx)
+            st = maker_v2.target_stop_for_trade(
+                data, trade, self._v2, upto_idx=upto_idx,
+                session_offset_hours=float(self.v2_session_offset_hours or 0.0),
+            )
         except Exception as exc:
             self._warn_throttled(
                 f"v2_stop_err_{trade.id}", "[STOP] 止损重放失败（保持原止损）: %s", exc,
@@ -504,6 +599,7 @@ class MakerV2Mixin:
             trades = Trade.get_trades_proxy(is_open=True)
         except Exception:
             return
+        mon = self._v2_monitor_obj()
         active_ids = set()
         for tr in trades:
             tid = int(tr.id)
@@ -560,6 +656,11 @@ class MakerV2Mixin:
                     except Exception as exc:
                         self._keylog.exception(
                             "strategy", f"调整止损关键日志失败(trade={tid}): {type(exc).__name__}: {exc}")
+                    if mon is not None:
+                        mon.check_stop_consistency(self._alert, tr, float(st["stop"]))
+        mon = self._v2_monitor_obj()
+        if mon is not None:
+            mon.observe(self, getattr(self, "_alert", None))
         # 清理已平仓 trade 的缓存
         for key in list(self._v2_order_sig.keys()):
             if key[0] not in active_ids:
@@ -575,7 +676,10 @@ class MakerV2Mixin:
             return
         try:
             side_cn = "空头" if trade.is_short else "多头"
+            mon = self._v2_monitor_obj()
             if order.ft_order_side == trade.entry_side:
+                if mon is not None:
+                    mon.record_entry_filled(self, trade, current_time)
                 px = float(order.safe_price or order.safe_placement_price or 0.0)
                 logger.info(
                     "[ENTRY] %s Maker 限价成交 trade=%s %s 单号=%s 成交价=%.6f 数量=%.6f "
@@ -589,6 +693,8 @@ class MakerV2Mixin:
                 st = self._v2_last_state.get(int(trade.id)) or {}
                 trig = float(order.safe_price or order.price or st.get("stop") or 0.0)
                 fill = float(order.safe_price or 0.0)
+                if mon is not None:
+                    mon.record_exit(int(trade.id), float(st.get("stop") or trig), fill)
                 logger.info(
                     "[STOP] ===== 交易所止损成交 %s =====",
                     current_time.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
@@ -603,9 +709,7 @@ class MakerV2Mixin:
             if not trade.is_open:
                 try:
                     ct = pd.Timestamp(current_time)
-                    if ct.tzinfo is not None:
-                        ct = ct.tz_convert("UTC")
-                    self._v2_exit_day[pair] = ct.date().isoformat()
+                    self._v2_exit_day[pair] = self._v2_day_of(ct).isoformat()
                 except Exception:
                     pass
         except Exception:
@@ -676,7 +780,7 @@ class MakerV2Mixin:
         eff_day = ctx.get("eff_day") or "-"
         side_cn = "空头" if trade.is_short else "多头"
         lines.append(
-            f"信号日={signal_day}(UTC收盘) → 生效日={eff_day}；判定方向={side_cn}；模型={model}；"
+            f"信号日={signal_day}({self._v2_tz_label()}) → 生效日={eff_day}；判定方向={side_cn}；模型={model}；"
             f"入场标签={trade.enter_tag or '-'}；口径=Maker v2(方案{self._v2_plan_text()})"
         )
 
@@ -726,7 +830,7 @@ class MakerV2Mixin:
         lines.append(
             f"入场原因: {side_cn}信号满足 score≥门槛且趋势条件满足"
             + ("且 BTC 趋势门禁放行" if self._v2.gate_skip else "")
-            + "；T+1 00:00 UTC 挂限价 maker 单（仅挂单成交，未成交不补单、不追价）"
+            + f"；T+1 00:00 {self._v2_tz_name()} 挂限价 maker 单（仅挂单成交，未成交不补单、不追价）"
         )
         return lines
 
@@ -769,8 +873,8 @@ class MakerV2Mixin:
         d = cfg.d * 100.0
         side_op = "-" if side_cn == "多头" else "+"
         lines.append(
-            f"Maker v2 入场: T+1 00:00 UTC 挂 post-only 限价单，限价={lim_txt}="
-            f"Binance T+1 开盘价×(1{side_op}{d:g}%)，当日有效至 24:00 UTC；"
+            f"Maker v2 入场: T+1 00:00 {self._v2_tz_name()} 挂 post-only 限价单，限价={lim_txt}="
+            f"{self._v2_exchange_label()} T+1 开盘价×(1{side_op}{d:g}%)，当日有效至 24:00 {self._v2_tz_name()}；"
             f"未成交=漏单撤单不补；日线严格穿越（{'low<限价' if side_cn == '多头' else 'high>限价'}）才成交"
         )
         lines.append(

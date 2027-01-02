@@ -593,6 +593,8 @@ class Backtesting:
         is_short = trade.is_short or False
         leverage = trade.leverage or 1.0
         side_1 = -1 if is_short else 1
+        v2_parity = bool(getattr(self.strategy, "v2_backtest_parity", False))
+        slip = float(getattr(self.strategy, "v2_exit_slippage", 0.0) or 0.0) if v2_parity else 0.0
         if exit_.exit_type == ExitType.LIQUIDATION and trade.liquidation_price:
             stoploss_value = trade.liquidation_price
         else:
@@ -600,15 +602,15 @@ class Backtesting:
 
         if is_short:
             if stoploss_value < row[LOW_IDX]:
-                return row[OPEN_IDX]
+                return row[OPEN_IDX] * (1 + slip)
         else:
             if stoploss_value > row[HIGH_IDX]:
-                return row[OPEN_IDX]
+                return row[OPEN_IDX] * (1 - slip)
 
         # Special case: trailing triggers within same candle as trade opened. Assume most
         # pessimistic price movement, which is moving just enough to arm stoploss and
         # immediately going down to stop price.
-        if exit_.exit_type == ExitType.TRAILING_STOP_LOSS and trade_dur == 0:
+        if exit_.exit_type == ExitType.TRAILING_STOP_LOSS and trade_dur == 0 and not v2_parity:
             if (
                 not self.strategy.use_custom_stoploss
                 and self.strategy.trailing_stop
@@ -636,7 +638,7 @@ class Backtesting:
                 return max(row[LOW_IDX], stop_rate)
 
         # Set close_rate to stoploss
-        return stoploss_value
+        return stoploss_value * ((1 + slip) if is_short else (1 - slip))
 
     def _get_close_rate_for_roi(
         self,
@@ -778,8 +780,22 @@ class Backtesting:
 
         return trade
 
-    def _get_order_filled(self, rate: float, row: tuple) -> bool:
-        """Rate is within candle, therefore filled"""
+    def _get_order_filled(self, rate: float, row: tuple,
+                          order: Order | None = None, trade: LocalTrade | None = None) -> bool:
+        """Rate is within candle, therefore filled.
+
+        Maker v2 回测口径（strategy.v2_backtest_parity=True，与 qlib 一致）：
+        入场限价单要求严格穿越（多头 low < 限价、空头 high > 限价），其余订单沿用默认判定。
+        """
+        if (
+            getattr(self.strategy, "v2_backtest_parity", False)
+            and order is not None
+            and trade is not None
+            and order.ft_order_side == trade.entry_side
+        ):
+            if trade.is_short:
+                return row[HIGH_IDX] > rate
+            return row[LOW_IDX] < rate
         return row[LOW_IDX] <= rate <= row[HIGH_IDX]
 
     def _call_adjust_stop(self, current_date: datetime, trade: LocalTrade, current_rate: float):
@@ -800,7 +816,7 @@ class Backtesting:
         Check if an order is open and if it should've filled.
         :return: True if the order filled.
         """
-        if order and self._get_order_filled(order.ft_price, row):
+        if order and self._get_order_filled(order.ft_price, row, order=order, trade=trade):
             order.close_bt_order(current_date, trade)
             self._run_funding_fees(trade, current_date, force=True)
             strategy_safe_wrapper(self.strategy.order_filled, supress_error=True)(

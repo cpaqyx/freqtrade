@@ -79,6 +79,11 @@ class BtcDynamicSell(MakerV2Mixin, IStrategy):
     startup_candle_count = 400
     # Maker v2（合约版方案 B）：交易所止损触发价类型 mark（Binance 合约映射 MARK_PRICE）
     v2_stoploss_price_type = "mark"
+    # 回测与 qlib 对齐：maker 0.018% / taker 0.045%（BNB 抵扣）；严格穿越成交 + 出场 0.01% 滑点
+    v2_fee_maker = 0.00018
+    v2_fee_taker = 0.00045
+    v2_backtest_parity = True
+    v2_exit_slippage = 0.0001
 
     # ---- 关闭 freqtrade 自带的自动平仓/加仓机制（全部由 qlib 规则接管）----
     use_exit_signal = True          # 必须为 True 才会调用 custom_exit
@@ -1229,6 +1234,7 @@ class BtcDynamicSell(MakerV2Mixin, IStrategy):
 
     def order_filled(self, pair: str, trade, order, current_time: datetime, **kwargs) -> None:
         if self._is_backtest():
+            self._v2_apply_backtest_fee(trade)
             return
         try:
             if order.ft_order_side == trade.entry_side:

@@ -36,7 +36,12 @@ class Htx(Exchange):
         "stoploss_on_exchange": True,
         "stop_price_param": "stopPrice",
         "stop_price_prop": "stopPrice",
-        "stoploss_order_types": {"limit": "stop-limit"},
+        # 线性永续（v5 /algo/order）：type=market/limit + trigger_price 即触发单（支持市价止损）
+        "stoploss_order_types": {"market": "market", "limit": "stop-limit"},
+        # 线性合约算法单（触发单）需带 stop/trigger 标记才能查询/撤销（ccxt fetch/cancel algo 分支）
+        "stoploss_query_requires_stop_flag": True,
+        # 线性合约支持 post-only（ccxt 识别 timeInForce=PO -> type=post_only）
+        "order_time_in_force": ["GTC", "FOK", "IOC", "PO"],
         "l2_limit_range": [5, 10, 20],
         "l2_limit_range_required": False,
         "ohlcv_candle_limit_per_timeframe": {
@@ -235,10 +240,13 @@ class Htx(Exchange):
 
     def _get_stop_params(self, side: BuySell, ordertype: str, stop_price: float) -> dict:
         params = self._params.copy()
-        params.update(
-            {
-                "stopPrice": stop_price,
-                "operator": "lte",
-            }
-        )
+        params["stopPrice"] = stop_price
+        if self.trading_mode == TradingMode.FUTURES:
+            # 线性永续触发单：ccxt 将 stopPrice 映射为 trigger_price，type=market 触发后市价成交；
+            # 不传 operator（v5 线性合约无该字段）。双向持仓需带 position_side（平仓方向）。
+            if not self._config.get("dry_run") and self._load_htx_position_mode():
+                is_long = (side == "buy") != True  # reduceOnly=True：sell 平多 -> long
+                params["position_side"] = "long" if is_long else "short"
+            return params
+        params["operator"] = "lte"
         return params
