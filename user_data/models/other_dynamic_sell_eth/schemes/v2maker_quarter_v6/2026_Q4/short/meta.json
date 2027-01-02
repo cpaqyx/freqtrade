@@ -1,0 +1,98 @@
+{
+  "scheme": "v2maker_quarter_v6",
+  "source_scheme": "quarter_v6",
+  "fold": "2026-Q4",
+  "side": "short",
+  "symbol": "ETHUSDT",
+  "coin": "eth",
+  "version": "ethusdt_v2maker_quarter_v6_d0010_fold2026q4_20261230_202701020944_511dbdbc",
+  "git_commit": "511dbdbc",
+  "generated_at": "2027-01-02T09:44:49",
+  "caliber": "maker_v2",
+  "plan": "B",
+  "market": "binance_usdt_m_perpetual",
+  "d_pct": 0.1,
+  "stop_variant": "pt5_32",
+  "stop_rule": "pt5_32：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 3%、trail 2%（只放宽棘轮，不放宽 S0）",
+  "stop_params": {
+    "loose_profit": 0.05,
+    "loose_ratchet_step": 0.03,
+    "loose_trail_pct": 0.02
+  },
+  "rules": {
+    "gate_skip": "gate_skip：信号方向与 BTC 趋势 trend=mean(ret20,ret30) 冲突时跳过（不进单）"
+  },
+  "rule_layer": "ETH、BNB gate_skip（与 BTC 趋势冲突跳过）；SOL threshold_q=0.60；BTC 无 gate q=0.50",
+  "threshold_q": 0.5,
+  "label_base": {
+    "ma_period": 6,
+    "ma_buffer": 0.0001,
+    "initial_stop_pct": 0.04,
+    "ratchet_step": 0.02,
+    "trail_pct": 0.01,
+    "fee_entry": 0.00018,
+    "fee_exit_stop": 0.00045,
+    "fee_exit_close": 0.00045,
+    "funding_enabled": true,
+    "funding_times_utc": [
+      "00:00",
+      "08:00",
+      "16:00"
+    ]
+  },
+  "execution": {
+    "entry": "T 收盘出信号；T+1 00:00 UTC 挂限价 maker：多 O×(1-0.1%)、空 O×(1+0.1%)，当日有效至 24:00，次日 00:00 挂新单前撤未完委托；日线严格穿越才算成交，未成交=漏单不补",
+    "exit": "交易所止损委托 stop_market（mark 触发、reduce-only、市价成交），出场滑点按 0.01% 预留；止损规则：pt5_32：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 3%、trail 2%（只放宽棘轮，不放宽 S0）；无最长持有",
+    "position": "单边择向、同一时间一笔、1x、单笔复利；持仓期间忽略新信号",
+    "fee": {
+      "maker": 0.00018,
+      "taker": 0.00045,
+      "note": "BNB 抵扣费率"
+    },
+    "funding": "永续资金费按 UTC 00:00/08:00/16:00 结算"
+  },
+  "data_last_date": "2026-12-30",
+  "buffer_days": 10,
+  "buffer_end": "2026-10-10",
+  "test_start_effective": "2026-10-11",
+  "valid_rule": null,
+  "threshold_rule": "验证集全部交易日（含未成交日）预测 score 的中位数（top50%）",
+  "alpha": 0.25,
+  "best_iter": 356,
+  "threshold": -0.0005283998571210819,
+  "n_features": 37,
+  "n_train": 2252,
+  "n_valid": 175,
+  "valid_rank_ic": 0.3315951334339878,
+  "test_rank_ic": 0.17994259722914263,
+  "train_start": "2017-08-17 00:00:00",
+  "train_end": "2026-03-31 00:00:00",
+  "valid_start": "2026-04-01 00:00:00",
+  "valid_end": "2026-09-30 00:00:00",
+  "test_start": "2027-01-01 00:00:00",
+  "test_end": "2027-03-31 23:59:59",
+  "qlib_test_start": "2026-10-01 00:00:00",
+  "qlib_test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "4320eddcf09c86037cf7a392eafd4f7ad6e364e638ab7971220028e558e3c82d"
+  },
+  "files_sha256": {
+    "model.txt": "4320eddcf09c86037cf7a392eafd4f7ad6e364e638ab7971220028e558e3c82d",
+    "feature_list.json": "fbba4c640ea5db1e873f81f5b42b5aa34c668175927daefac11cce5ec051df5b",
+    "scaler.json": "3498ffd212480aa357d2bf93a2b3de9948276a9b00e8487e851f9832be482fdb"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "82983de1335e532e4e33f4bd3a2247f9197d31d08fdbb7395ba5bb0a32ff9c05",
+    "feature_list_short.json": "983291628dd4af9e75b87ec1c8d64f0077e4fa66296534d1270ad6fee4007cf5",
+    "model_long.txt": "5140ff6b8eaada53c3123ac3cbbf65a6f8660c10a58d57b5816ae0e81f362b84",
+    "model_short.txt": "43faca946622266392090d26e37dc40b0d45fbf967b98887ed7a991bfc64b04d",
+    "scaler_long.json": "b1bc019064fa444dc9421440f30a1c906e81d78e5a117a8941b8f21dfacc2f36",
+    "scaler_short.json": "26f7e192ee4ae01afb47ea26ef59ddf848c279ee189dba20c5e7a04426827f54"
+  },
+  "source_version": "ethusdt_v2maker_quarter_v6_d0010_fold2026q4_20261230_202701020944_511dbdbc",
+  "source_git_commit": "511dbdbc",
+  "source_export_dir": ".qlib/freqtrade_export_v2/ethusdt_v2maker_quarter_v6_d0010_fold2026q4_20261230_202701020944_511dbdbc"
+}

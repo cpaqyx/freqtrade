@@ -1,38 +1,85 @@
 {
-  "generated_at": "2026-12-29T11:23:37",
+  "generated_at": "2027-01-02T11:04:02",
   "qlib_root": "E:\\git\\qlib",
   "symbol": "BTCUSDT",
   "freq": "day",
   "live": {
-    "scheme": "annual",
-    "fold": "2026",
-    "version": "fold2026_buf10_20261209_202612282345_8442c07f",
+    "scheme": "v2maker_quarter_v6",
+    "fold": "2026-Q4",
+    "version": "v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020943_511dbdbc",
+    "source_scheme": "quarter_v6",
+    "caliber": "maker_v2",
+    "plan": "B",
+    "market": "binance_usdt_m_perpetual",
+    "data_source": "Binance USDT-M 永续日线（1d，UTC），数据截至 2026-12-31",
+    "d_pct": 0.15,
+    "stop_variant": "s3_t15",
+    "stop_rule": "s3_t15：初始止损 S0 同 base；棘轮步长 3%、trail 1.5%（无浮盈门槛，全程生效）",
+    "stop_params": {
+      "ratchet_step": 0.03,
+      "trail_pct": 0.015
+    },
+    "rules": {},
+    "rule_layer": "ETH、BNB gate_skip（与 BTC 趋势冲突跳过）；SOL threshold_q=0.60；BTC 无 gate q=0.50",
+    "threshold_q": 0.5,
+    "label_base": {
+      "ma_period": 6,
+      "ma_buffer": 0.0001,
+      "initial_stop_pct": 0.04,
+      "ratchet_step": 0.02,
+      "trail_pct": 0.01,
+      "fee_entry": 0.00018,
+      "fee_exit_stop": 0.00045,
+      "fee_exit_close": 0.00045,
+      "funding_enabled": true,
+      "funding_times_utc": [
+        "00:00",
+        "08:00",
+        "16:00"
+      ]
+    },
+    "execution": {
+      "entry": "T 收盘出信号；T+1 00:00 UTC 挂限价 maker：多 O×(1-0.15%)、空 O×(1+0.15%)，当日有效至 24:00，次日 00:00 挂新单前撤未完委托；日线严格穿越才算成交，未成交=漏单不补",
+      "exit": "交易所止损委托 stop_market（mark 触发、reduce-only、市价成交），出场滑点按 0.01% 预留；止损规则：s3_t15：初始止损 S0 同 base；棘轮步长 3%、trail 1.5%（无浮盈门槛，全程生效）；无最长持有",
+      "position": "单边择向、同一时间一笔、1x、单笔复利；持仓期间忽略新信号",
+      "fee": {
+        "maker": 0.00018,
+        "taker": 0.00045,
+        "note": "BNB 抵扣费率"
+      },
+      "funding": "永续资金费按 UTC 00:00/08:00/16:00 结算"
+    },
+    "caliber_note": "合约数据版方案 B（2027-01-02 上线定稿）：BTC s3_t15 / ETH pt5_32+gate / BNB p5_a075+gate / SOL pt5_32+q0.60",
     "train_start": "2017-08-17 00:00:00",
-    "train_end": "2024-12-31 00:00:00",
-    "valid_start": "2025-01-01 00:00:00",
-    "valid_end": "2025-12-31 00:00:00",
-    "buffer_end": "2026-01-10 00:00:00",
+    "train_end": "2026-03-31 00:00:00",
+    "valid_start": "2026-04-01 00:00:00",
+    "valid_end": "2026-09-30 00:00:00",
+    "buffer_end": "2026-10-10",
     "buffer_days": 10,
-    "test_start": "2026-01-11 00:00:00",
-    "test_end": "2026-12-31 00:00:00",
+    "test_start": "2027-01-01 00:00:00",
+    "test_end": "2027-03-31 23:59:59",
+    "qlib_test_start": "2026-10-01 00:00:00",
+    "qlib_test_end": "2026-12-31 00:00:00",
+    "test_start_effective": "2026-10-11",
+    "data_last_date": "2026-12-30",
     "sides": {
       "long": {
-        "dir": "schemes/annual/2026/long",
-        "alpha": 0.25,
-        "best_iter": 1,
-        "threshold": 0.0017371783808103434,
-        "n_features": 36,
-        "test_start": "2026-01-11 00:00:00",
-        "test_end": "2026-12-31 00:00:00"
+        "dir": "schemes/v2maker_quarter_v6/2026_Q4/long",
+        "alpha": 0.5,
+        "best_iter": 1657,
+        "threshold": 0.002495594851289441,
+        "n_features": 37,
+        "test_start": "2027-01-01 00:00:00",
+        "test_end": "2027-03-31 23:59:59"
       },
       "short": {
-        "dir": "schemes/annual/2026/short",
-        "alpha": 0.25,
-        "best_iter": 60,
-        "threshold": -0.004010379712003791,
-        "n_features": 35,
-        "test_start": "2026-01-11 00:00:00",
-        "test_end": "2026-12-31 00:00:00"
+        "dir": "schemes/v2maker_quarter_v6/2026_Q4/short",
+        "alpha": 0.5,
+        "best_iter": 1501,
+        "threshold": -0.00618446939046077,
+        "n_features": 37,
+        "test_start": "2027-01-01 00:00:00",
+        "test_end": "2027-03-31 23:59:59"
       }
     }
   },
@@ -4450,8 +4497,91 @@
           }
         }
       ]
+    },
+    "v2maker_quarter_v6": {
+      "folds": [
+        {
+          "fold": "2026-Q4",
+          "version": "v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020943_511dbdbc",
+          "source_scheme": "quarter_v6",
+          "caliber": "maker_v2",
+          "plan": "B",
+          "market": "binance_usdt_m_perpetual",
+          "data_source": "Binance USDT-M 永续日线（1d，UTC），数据截至 2026-12-31",
+          "d_pct": 0.15,
+          "stop_variant": "s3_t15",
+          "stop_rule": "s3_t15：初始止损 S0 同 base；棘轮步长 3%、trail 1.5%（无浮盈门槛，全程生效）",
+          "stop_params": {
+            "ratchet_step": 0.03,
+            "trail_pct": 0.015
+          },
+          "rules": {},
+          "rule_layer": "ETH、BNB gate_skip（与 BTC 趋势冲突跳过）；SOL threshold_q=0.60；BTC 无 gate q=0.50",
+          "threshold_q": 0.5,
+          "label_base": {
+            "ma_period": 6,
+            "ma_buffer": 0.0001,
+            "initial_stop_pct": 0.04,
+            "ratchet_step": 0.02,
+            "trail_pct": 0.01,
+            "fee_entry": 0.00018,
+            "fee_exit_stop": 0.00045,
+            "fee_exit_close": 0.00045,
+            "funding_enabled": true,
+            "funding_times_utc": [
+              "00:00",
+              "08:00",
+              "16:00"
+            ]
+          },
+          "execution": {
+            "entry": "T 收盘出信号；T+1 00:00 UTC 挂限价 maker：多 O×(1-0.15%)、空 O×(1+0.15%)，当日有效至 24:00，次日 00:00 挂新单前撤未完委托；日线严格穿越才算成交，未成交=漏单不补",
+            "exit": "交易所止损委托 stop_market（mark 触发、reduce-only、市价成交），出场滑点按 0.01% 预留；止损规则：s3_t15：初始止损 S0 同 base；棘轮步长 3%、trail 1.5%（无浮盈门槛，全程生效）；无最长持有",
+            "position": "单边择向、同一时间一笔、1x、单笔复利；持仓期间忽略新信号",
+            "fee": {
+              "maker": 0.00018,
+              "taker": 0.00045,
+              "note": "BNB 抵扣费率"
+            },
+            "funding": "永续资金费按 UTC 00:00/08:00/16:00 结算"
+          },
+          "caliber_note": "合约数据版方案 B（2027-01-02 上线定稿）：BTC s3_t15 / ETH pt5_32+gate / BNB p5_a075+gate / SOL pt5_32+q0.60",
+          "train_start": "2017-08-17 00:00:00",
+          "train_end": "2026-03-31 00:00:00",
+          "valid_start": "2026-04-01 00:00:00",
+          "valid_end": "2026-09-30 00:00:00",
+          "buffer_end": "2026-10-10",
+          "buffer_days": 10,
+          "test_start": "2027-01-01 00:00:00",
+          "test_end": "2027-03-31 23:59:59",
+          "qlib_test_start": "2026-10-01 00:00:00",
+          "qlib_test_end": "2026-12-31 00:00:00",
+          "test_start_effective": "2026-10-11",
+          "data_last_date": "2026-12-30",
+          "sides": {
+            "long": {
+              "dir": "schemes/v2maker_quarter_v6/2026_Q4/long",
+              "alpha": 0.5,
+              "best_iter": 1657,
+              "threshold": 0.002495594851289441,
+              "n_features": 37,
+              "test_start": "2027-01-01 00:00:00",
+              "test_end": "2027-03-31 23:59:59"
+            },
+            "short": {
+              "dir": "schemes/v2maker_quarter_v6/2026_Q4/short",
+              "alpha": 0.5,
+              "best_iter": 1501,
+              "threshold": -0.00618446939046077,
+              "n_features": 37,
+              "test_start": "2027-01-01 00:00:00",
+              "test_end": "2027-03-31 23:59:59"
+            }
+          }
+        }
+      ]
     }
   },
-  "model_version": "fold2026_buf10_20261209_202612282345_8442c07f",
+  "model_version": "v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020943_511dbdbc",
   "buffer_days": 10
 }

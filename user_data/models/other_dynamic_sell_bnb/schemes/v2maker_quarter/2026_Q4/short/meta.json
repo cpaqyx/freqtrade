@@ -1,0 +1,101 @@
+{
+  "scheme": "v2maker_quarter",
+  "source_scheme": "quarter",
+  "fold": "2026-Q4",
+  "side": "short",
+  "symbol": "BNBUSDT",
+  "coin": "bnb",
+  "version": "bnbusdt_v2maker_quarter_d0020_fold2026q4_20261230_202701020944_511dbdbc",
+  "git_commit": "511dbdbc",
+  "generated_at": "2027-01-02T09:45:03",
+  "caliber": "maker_v2",
+  "plan": "B",
+  "market": "binance_usdt_m_perpetual",
+  "d_pct": 0.2,
+  "stop_variant": "p5_a075",
+  "stop_rule": "p5_a075：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 max(4%,0.75×ATR14%)、trail max(2%,0.75×ATR14%)（只放宽棘轮，不放宽 S0）",
+  "stop_params": {
+    "loose_profit": 0.05,
+    "loose_ratchet_step": 0.04,
+    "loose_trail_pct": 0.02,
+    "loose_atr_ratchet_k": 0.75,
+    "loose_atr_trail_k": 0.75,
+    "atr_window": 14
+  },
+  "rules": {
+    "gate_skip": "gate_skip：信号方向与 BTC 趋势 trend=mean(ret20,ret30) 冲突时跳过（不进单）"
+  },
+  "rule_layer": "ETH、BNB gate_skip（与 BTC 趋势冲突跳过）；SOL threshold_q=0.60；BTC 无 gate q=0.50",
+  "threshold_q": 0.5,
+  "label_base": {
+    "ma_period": 6,
+    "ma_buffer": 0.0001,
+    "initial_stop_pct": 0.04,
+    "ratchet_step": 0.02,
+    "trail_pct": 0.01,
+    "fee_entry": 0.00018,
+    "fee_exit_stop": 0.00045,
+    "fee_exit_close": 0.00045,
+    "funding_enabled": true,
+    "funding_times_utc": [
+      "00:00",
+      "08:00",
+      "16:00"
+    ]
+  },
+  "execution": {
+    "entry": "T 收盘出信号；T+1 00:00 UTC 挂限价 maker：多 O×(1-0.2%)、空 O×(1+0.2%)，当日有效至 24:00，次日 00:00 挂新单前撤未完委托；日线严格穿越才算成交，未成交=漏单不补",
+    "exit": "交易所止损委托 stop_market（mark 触发、reduce-only、市价成交），出场滑点按 0.01% 预留；止损规则：p5_a075：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 max(4%,0.75×ATR14%)、trail max(2%,0.75×ATR14%)（只放宽棘轮，不放宽 S0）；无最长持有",
+    "position": "单边择向、同一时间一笔、1x、单笔复利；持仓期间忽略新信号",
+    "fee": {
+      "maker": 0.00018,
+      "taker": 0.00045,
+      "note": "BNB 抵扣费率"
+    },
+    "funding": "永续资金费按 UTC 00:00/08:00/16:00 结算"
+  },
+  "data_last_date": "2026-12-30",
+  "buffer_days": 10,
+  "buffer_end": "2026-10-10",
+  "test_start_effective": "2026-10-11",
+  "valid_rule": null,
+  "threshold_rule": "验证集全部交易日（含未成交日）预测 score 的中位数（top50%）",
+  "alpha": 0.25,
+  "best_iter": 87,
+  "threshold": -0.006294064319017646,
+  "n_features": 38,
+  "n_train": 1932,
+  "n_valid": 342,
+  "valid_rank_ic": 0.04236014376579397,
+  "test_rank_ic": 0.2113289141371358,
+  "train_start": "2017-11-06 00:00:00",
+  "train_end": "2025-09-30 00:00:00",
+  "valid_start": "2025-10-01 00:00:00",
+  "valid_end": "2026-09-30 00:00:00",
+  "test_start": "2027-01-01 00:00:00",
+  "test_end": "2027-03-31 23:59:59",
+  "qlib_test_start": "2026-10-01 00:00:00",
+  "qlib_test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "5b450f82fd8a3ff68218060cb65986145d510f3c93b62adafd6537202a3b22e2"
+  },
+  "files_sha256": {
+    "model.txt": "5b450f82fd8a3ff68218060cb65986145d510f3c93b62adafd6537202a3b22e2",
+    "feature_list.json": "fa9b79c8543178cf57162f941c176c708e76c122e1cbd545caf7df8aadafcb12",
+    "scaler.json": "29ea579209408420c3d6e009a08f3a1e0e9efd9345c3e346d6758568dc8661d3"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "6d9ebb71ce1865d64dda0c1b4b81a9a3f9e1fefe04d319f13a19d647b836fe99",
+    "feature_list_short.json": "22a603710b907a3a877fa094bb33d53d3bfd8344d8b30c1d59011d63233434f8",
+    "model_long.txt": "5503d6cb14f656dca8abb5ef5761cb8a9c33728afdf6e05f8487a319af230b37",
+    "model_short.txt": "0bafaa24fa610b3fe7c1f83727a7e9bcbebaf6338c820d5c9ff9c718ce530c59",
+    "scaler_long.json": "7c5d279cc9780c0ab83cff7e3b1b8d129977f4e413bf85df8dfce00b9773bdee",
+    "scaler_short.json": "56c626a622ce36f165fd14067be425af51fa878c81bec854dfce88e902d731bc"
+  },
+  "source_version": "bnbusdt_v2maker_quarter_d0020_fold2026q4_20261230_202701020944_511dbdbc",
+  "source_git_commit": "511dbdbc",
+  "source_export_dir": ".qlib/freqtrade_export_v2/bnbusdt_v2maker_quarter_d0020_fold2026q4_20261230_202701020944_511dbdbc"
+}

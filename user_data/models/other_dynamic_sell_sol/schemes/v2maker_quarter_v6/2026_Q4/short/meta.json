@@ -1,0 +1,98 @@
+{
+  "scheme": "v2maker_quarter_v6",
+  "source_scheme": "quarter_v6",
+  "fold": "2026-Q4",
+  "side": "short",
+  "symbol": "SOLUSDT",
+  "coin": "sol",
+  "version": "solusdt_v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020945_511dbdbc",
+  "git_commit": "511dbdbc",
+  "generated_at": "2027-01-02T09:45:12",
+  "caliber": "maker_v2",
+  "plan": "B",
+  "market": "binance_usdt_m_perpetual",
+  "d_pct": 0.15,
+  "stop_variant": "pt5_32",
+  "stop_rule": "pt5_32：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 3%、trail 2%（只放宽棘轮，不放宽 S0）",
+  "stop_params": {
+    "loose_profit": 0.05,
+    "loose_ratchet_step": 0.03,
+    "loose_trail_pct": 0.02
+  },
+  "rules": {
+    "threshold_q": "threshold_q=0.60：门槛取验证集全部交易日预测 score 的 60% 分位（top40%）；其余币 0.50"
+  },
+  "rule_layer": "ETH、BNB gate_skip（与 BTC 趋势冲突跳过）；SOL threshold_q=0.60；BTC 无 gate q=0.50",
+  "threshold_q": 0.6,
+  "label_base": {
+    "ma_period": 6,
+    "ma_buffer": 0.0001,
+    "initial_stop_pct": 0.04,
+    "ratchet_step": 0.02,
+    "trail_pct": 0.01,
+    "fee_entry": 0.00018,
+    "fee_exit_stop": 0.00045,
+    "fee_exit_close": 0.00045,
+    "funding_enabled": true,
+    "funding_times_utc": [
+      "00:00",
+      "08:00",
+      "16:00"
+    ]
+  },
+  "execution": {
+    "entry": "T 收盘出信号；T+1 00:00 UTC 挂限价 maker：多 O×(1-0.15%)、空 O×(1+0.15%)，当日有效至 24:00，次日 00:00 挂新单前撤未完委托；日线严格穿越才算成交，未成交=漏单不补",
+    "exit": "交易所止损委托 stop_market（mark 触发、reduce-only、市价成交），出场滑点按 0.01% 预留；止损规则：pt5_32：初始止损 S0 同 base；浮盈≥5% 后棘轮步长 3%、trail 2%（只放宽棘轮，不放宽 S0）；无最长持有",
+    "position": "单边择向、同一时间一笔、1x、单笔复利；持仓期间忽略新信号",
+    "fee": {
+      "maker": 0.00018,
+      "taker": 0.00045,
+      "note": "BNB 抵扣费率"
+    },
+    "funding": "永续资金费按 UTC 00:00/08:00/16:00 结算"
+  },
+  "data_last_date": "2026-12-30",
+  "buffer_days": 10,
+  "buffer_end": "2026-10-10",
+  "test_start_effective": "2026-10-11",
+  "valid_rule": null,
+  "threshold_rule": "验证集全部交易日（含未成交日）预测 score 的 0.60 分位",
+  "alpha": 0.25,
+  "best_iter": 247,
+  "threshold": -0.00337582177404662,
+  "n_features": 37,
+  "n_train": 1959,
+  "n_valid": 177,
+  "valid_rank_ic": 0.19990137681875245,
+  "test_rank_ic": 0.4224934461853437,
+  "train_start": "2020-08-11 00:00:00",
+  "train_end": "2026-03-31 00:00:00",
+  "valid_start": "2026-04-01 00:00:00",
+  "valid_end": "2026-09-30 00:00:00",
+  "test_start": "2027-01-01 00:00:00",
+  "test_end": "2027-03-31 23:59:59",
+  "qlib_test_start": "2026-10-01 00:00:00",
+  "qlib_test_end": "2026-12-31 00:00:00",
+  "model_file": "model.txt",
+  "feature_list_file": "feature_list.json",
+  "scaler_file": "scaler.json",
+  "sha256": {
+    "model.txt": "639480572c2f789647c1e1baf3f3aaef0059df21147904799e196d30cd50691d"
+  },
+  "files_sha256": {
+    "model.txt": "639480572c2f789647c1e1baf3f3aaef0059df21147904799e196d30cd50691d",
+    "feature_list.json": "6e58906879d5eb41ce5ba8ebe3a33d3f12ca7b2343f307df1d1fcafc8a217ed4",
+    "scaler.json": "482f50c1da921c7e17e9301c20856274fafcd31d2bf6cbafdb2e31f36eebb966"
+  },
+  "source_files_sha256": {
+    "feature_list_long.json": "123ec50c24a374f714721dce42d5dc1efa9cdf99615948b54a2e25702cb59117",
+    "feature_list_short.json": "744294205698ec5105b3e1affb3b67616c5b38d59b6e20f461370b3a310141ba",
+    "model_long.txt": "e79a2b2a74d5a84c079d15e6194f30306f0140aa9361c0fc499a3ba65a0743aa",
+    "model_short.txt": "2291c3e0ef0902d863910ba86ed3ea1c15e864325603b137f47e298fd4c888f8",
+    "scaler_long.json": "5615e16cd9c5f3c3c74953e479a736794005720b5a64404e67b6b248b42ff2c7",
+    "scaler_short.json": "b42a4a8a95cbf03e5af392cf72adbf1c9981adf63b2654d7b6697402b529d685"
+  },
+  "source_version": "solusdt_v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020945_511dbdbc",
+  "source_git_commit": "511dbdbc",
+  "source_export_dir": ".qlib/freqtrade_export_v2/solusdt_v2maker_quarter_v6_d0015_fold2026q4_20261230_202701020945_511dbdbc"
+}
