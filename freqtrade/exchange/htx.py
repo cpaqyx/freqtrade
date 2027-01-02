@@ -34,9 +34,10 @@ class Htx(Exchange):
 
     _ft_has: FtHas = {
         "stoploss_on_exchange": True,
-        "stop_price_param": "stopPrice",
-        "stop_price_prop": "stopPrice",
-        # 线性永续（v5 /algo/order）：type=market/limit + trigger_price 即触发单（支持市价止损）
+        # 线性永续止损（sl 触发单）触发价参数/响应字段均为 stopLossPrice（与 Bitget futures 一致）
+        "stop_price_param": "stopLossPrice",
+        "stop_price_prop": "stopLossPrice",
+        # 线性永续（v5 /algo/order）：stopLossPrice -> type='sl' 触发单（market 时触发后市价成交）
         "stoploss_order_types": {"market": "market", "limit": "stop-limit"},
         # 线性合约算法单（触发单）需带 stop/trigger 标记才能查询/撤销（ccxt fetch/cancel algo 分支）
         "stoploss_query_requires_stop_flag": True,
@@ -242,8 +243,15 @@ class Htx(Exchange):
         params = self._params.copy()
         params["stopPrice"] = stop_price
         if self.trading_mode == TradingMode.FUTURES:
-            # 线性永续触发单：ccxt 将 stopPrice 映射为 trigger_price，type=market 触发后市价成交；
+            # 线性永续（v5 /algo/order）：必须传 stopLossPrice（ccxt 映射为 type='sl' +
+            # sl_trigger_price，type 合法）；stopPrice 会生成 type='market'+trigger_price，
+            # 被 HTX 拒绝（code 1067 "The type field is invalid"）。
+            # order_price_type=market：触发后市价成交（对应 stop_market）。
             # 不传 operator（v5 线性合约无该字段）。双向持仓需带 position_side（平仓方向）。
+            params.pop("stopPrice", None)
+            params["stopLossPrice"] = stop_price
+            if ordertype == "market":
+                params["order_price_type"] = "market"
             if not self._config.get("dry_run") and self._load_htx_position_mode():
                 is_long = (side == "buy") != True  # reduceOnly=True：sell 平多 -> long
                 params["position_side"] = "long" if is_long else "short"
